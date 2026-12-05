@@ -1,0 +1,202 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { Router } from './router.js'
+import { host } from './host.js'
+import { defaults, validate, allowed } from './settings.js'
+
+export const name = 'dsh-exim'
+export const inject = [
+  'im',
+  'tools',
+  'agents',
+  'agentPresets',
+  'llm',
+  'workspaceRegistry',
+  'sessionPersistence',
+]
+export function apply(ctx, { storageDir }) {
+  fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
+  const file = path.join(storageDir, 'state.json')
+  const state = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, 'utf8'))
+    : { global: {}, subjects: {} }
+  function save() {
+    fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
+      mode: 0o600,
+      flush: true,
+    })
+    fs.renameSync(file + '.tmp', file)
+  }
+  const io = host(ctx, state)
+  const router = new Router(state, io, save)
+  Object.assign(ctx.im.config, state.retention)
+  const subjects = () => Object.values(state.subjects)
+  const failed = (s) => {
+    s.error = '操作失败，请检查接入、模型或会话状态'
+    save()
+  }
+  ctx.on(
+    'im/message',
+    async ({ message, bot }) => {
+      await router.receive(message, bot.selfId)
+      return { kind: 'handled', by: name }
+    },
+    { prepend: true },
+  )
+  ctx.on('im/before-send', async (out, next) => {
+    const s = io.subject(out.options.session)
+    if (
+      s &&
+      (out.chat !== s.key ||
+        !io.writable(s.key) ||
+        !s.active.writable ||
+        (s.task?.auto &&
+          !out.options.operationId?.startsWith('exim:ack:') &&
+          !allowed(router.config(s), Date.now())))
+    ) {
+      out.drop = 'Chat policy'
+      return
+    }
+    await next()
+  })
+  ctx.on('im/activity', (activity, change) => {
+    const s = io.subject(activity.session.sessionId)
+    if (!s?.task) return
+    if (
+      change === 'tool' &&
+      activity.segments.filter((x) => x.kind === 'tool').length >=
+        router.config(s).workTools
+    ) {
+      s.task.work = true
+      save()
+    }
+    if (change === 'end')
+      router
+        .serial(s.key, () => router.finish(s, activity))
+        .catch(() => failed(s))
+  })
+  // Restore through IM before a Web client can choose its default composition.
+  for (const s of subjects()) {
+    router.serial(s.key, async () => {
+      try {
+        const admitted = await io.restore(s)
+        if (s.unavailable) delete s.error
+        s.unavailable = false
+        if (s.task && !io.busy(s.active.id)) {
+          if (admitted) {
+            s.queue = s.queue.filter((q) => q.key !== s.task.id)
+            s.pending = []
+            s.checked = 0
+          }
+          s.error = '上次任务中断，请核对会话记录'
+          s.task = null
+        }
+      } catch {
+        s.unavailable = true
+        s.error = '无法恢复托管会话，请检查工作区、预设或重新绑定'
+      }
+      save()
+    })
+  }
+  const timer = setInterval(() => {
+    for (const s of subjects())
+      if (!router.jobs.has(s.key))
+        router.serial(s.key, () => router.tick(s)).catch(() => failed(s))
+  }, 1000)
+  ctx.effect(() => () => clearInterval(timer))
+
+  async function view() {
+    const { retentionMs, maxRecords } = ctx.im.config
+    return {
+      defaults,
+      global: state.global,
+      retention: { retentionMs, maxRecords },
+      workspaces: ctx.workspaceRegistry
+        .list()
+        .map(({ id, path, title }) => ({ id, path, title })),
+      presets: (await ctx.agentPresets.list()).map((p) => p.id),
+      providers: ctx.llm.listProviders().map((p) => p.id),
+      subjects: await Promise.all(
+        subjects().map(async (s) => ({
+          key: s.key,
+          active: s.active,
+          task: s.task,
+          error: s.error,
+          queue: s.queue.map(({ id, sender }) => ({ id, sender })),
+          overrides: s.overrides,
+          history: await io.history(s),
+        })),
+      ),
+    }
+  }
+  async function change({ key, action, values, id, text }) {
+    if (action === 'retention') {
+      const { retentionMs, maxRecords } = values
+      if (
+        ![retentionMs, maxRecords].every(
+          (x) => Number.isSafeInteger(x) && x > 0,
+        )
+      )
+        throw Error('请输入正整数')
+      state.retention = { retentionMs, maxRecords }
+      Object.assign(ctx.im.config, state.retention)
+    } else if (action === 'settings' && key === undefined)
+      state.global = validate(values)
+    else {
+      const s = state.subjects[key]
+      if (!s || !Object.hasOwn(state.subjects, key)) throw Error('主体不存在')
+      if (action === 'settings') s.overrides = validate(values)
+      else if (action === 'bind')
+        await router.serial(key, () => router.bind(s, id))
+      else {
+        const row = s.history.find((x) => x.entry === id)
+        if (!row) throw Error('记录不存在')
+        if (action === 'summarize') await router.summarize(s, row)
+        else if (action === 'edit' && typeof text === 'string')
+          row.summary = text
+        else throw Error('未知操作')
+      }
+    }
+    save()
+  }
+  ctx.inject(
+    ['webServer', 'connection', 'connection.authentication'],
+    (web) => {
+      web.effect(() =>
+        web.webServer.register({
+          kind: 'prefix',
+          path: '/api/dsh-exim',
+          async handler(req, res) {
+            const send = (status, data) => {
+              res.writeHead(status, {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store',
+              })
+              res.end(JSON.stringify(data))
+            }
+            try {
+              const admission = web.connection.admit(req)
+              if (admission?.peer?.principal?.kind !== 'owner')
+                return send(403, { error: '请以 DSH 所有者身份登录' })
+              if (req.method === 'POST') {
+                if (req.headers['x-exim'] !== '1')
+                  return send(403, { error: '请求未授权' })
+                const chunks = []
+                let size = 0
+                for await (const chunk of req) {
+                  size += chunk.length
+                  if (size > 131072) return send(413, { error: '请求过大' })
+                  chunks.push(chunk)
+                }
+                await change(JSON.parse(Buffer.concat(chunks).toString()))
+              } else if (req.method !== 'GET') return send(405, {})
+              send(200, await view())
+            } catch (error) {
+              send(400, { error: error.message })
+            }
+          },
+        }),
+      )
+    },
+  )
+}

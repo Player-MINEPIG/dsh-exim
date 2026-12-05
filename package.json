@@ -1,0 +1,44 @@
+{
+  "name": "dsh-exim",
+  "version": "0.1.0-dev.0",
+  "type": "module",
+  "license": "MIT",
+  "author": "Zhu Bohan",
+  "main": "src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js",
+    "./client": "./dist/client.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "cordis.patch.yml",
+    "docs"
+  ],
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test",
+    "check": "npm test && npm run build",
+    "prepack": "npm run build"
+  },
+  "engines": {
+    "node": ">=22.19",
+    "dsh": "0.2.3-alpha.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

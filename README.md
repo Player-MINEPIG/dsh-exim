@@ -6,11 +6,15 @@ dsh-exim 是一个独立的 DSH 扩展插件，依赖官方 IM 插件提供的�
 
 首版聚焦 QQ 和飞书群聊机器人。详见[首版需求](docs/requirements.zh.md)。
 
+开发版适配 DSH 和官方 IM `0.2.3-alpha.3`。[安装、操作与验收](docs/guide.zh.md)
+
 ## English
 
 dsh-exim is an independent DSH plugin that uses services provided by the official IM plugin. All extensions live in dsh-exim and require no changes to the source code of DSH or its official IM plugin.
 
 The first version focuses on group bots for QQ and Feishu. See the [requirements](docs/requirements.md).
+
+The development build targets DSH and official IM `0.2.3-alpha.3`. [Setup, operation and verification](docs/guide.md)
 
 ## 许可协议 / License
 

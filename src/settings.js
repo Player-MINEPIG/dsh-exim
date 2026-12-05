@@ -1,0 +1,120 @@
+export const defaults = {
+  workspace: '',
+  cwd: '',
+  agentPreset: 'exim-chat',
+  provider: '',
+  model: '',
+  auto: false,
+  readable: true,
+  writable: true,
+  tools: [
+    'im_history',
+    'im_read',
+    'exim_history',
+    'session_event_search',
+    'session_event_read',
+  ],
+  judgeProvider: '',
+  judgeModel: '',
+  filter: false,
+  filterMin: 1,
+  filterPrompt: 'Select relevant background. Return JSON {"seq":[1,2]}.',
+  join: false,
+  joinMin: 1,
+  joinPrompt:
+    'Join only if useful. Return JSON {"join":true,"seq":1} or {"join":false}.',
+  open: false,
+  openPrompt:
+    'Decide whether to start a topic. Return JSON {"open":true,"topic":"..."} or {"open":false}.',
+  summary: true,
+  summaryMin: 0,
+  summaryPrompt:
+    'Summarize decisions, facts and unfinished work in the conversation language.',
+  limit: 20,
+  budget: 12000,
+  batch: 10,
+  activeSeconds: 60,
+  idleSeconds: 1800,
+  method: 'model',
+  probability: 0.1,
+  cooldownSeconds: 7200,
+  topicMode: 'free',
+  topics: [],
+  admins: [],
+  workTools: 3,
+  start: '08:00',
+  end: '23:00',
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+}
+export const creation = [
+  'workspace',
+  'cwd',
+  'agentPreset',
+  'provider',
+  'model',
+  'auto',
+  'readable',
+  'writable',
+  'tools',
+]
+export const choices = {
+  method: ['model', 'random'],
+  topicMode: ['free', 'prefer', 'only'],
+}
+export function validate(values) {
+  if (!values || Array.isArray(values) || typeof values !== 'object')
+    throw Error('Invalid settings')
+  for (const [key, value] of Object.entries(values)) {
+    const base = defaults[key]
+    if (
+      !Object.hasOwn(defaults, key) ||
+      typeof value !== typeof base ||
+      (Array.isArray(base) &&
+        (!Array.isArray(value) ||
+          value.some((x) => typeof x !== 'string' || !x.trim()))) ||
+      (choices[key] && !choices[key].includes(value))
+    )
+      throw Error('Invalid ' + key)
+    if (
+      typeof base === 'number' &&
+      !(key === 'probability'
+        ? value >= 0 && value <= 1
+        : Number.isSafeInteger(value) &&
+          value >=
+            (['limit', 'cooldownSeconds', 'summaryMin'].includes(key)
+              ? 0
+              : 1) &&
+          value <= 1000000)
+    )
+      throw Error('Invalid ' + key)
+    if (
+      ['start', 'end'].includes(key) &&
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+    )
+      throw Error('Invalid time')
+    if (key === 'zone') new Intl.DateTimeFormat('en', { timeZone: value })
+  }
+  return values
+}
+export function allowed(settings, now) {
+  const { start, end, zone } = settings
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now)
+  return start < end ? time >= start && time < end : time >= start || time < end
+}
+export function background(messages, trigger, settings) {
+  const result = []
+  let remaining = settings.budget
+  for (const m of messages.toReversed()) {
+    if (m.key === trigger?.key || m.command || m.sender.self) continue
+    if (result.length >= settings.limit || remaining <= 0) break
+    const text = m.text.slice(0, remaining)
+    remaining -= text.length
+    result.unshift({ seq: m.seq, sender: m.sender.id, text })
+  }
+  return result
+}
