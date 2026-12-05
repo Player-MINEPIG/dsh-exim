@@ -115,11 +115,8 @@ A DSH sidebar entry opens a full management view in the main area on the right. 
 
 Expose the official IM retention period (`retentionMs`) and per-chat message limit (`maxRecords`) in the GUI. Show their current values and service-wide scope. The first version relies on official message storage. Long-term archival of all messages is out of scope.
 
-## Open decisions and verification
+## Development decisions and open questions
 
-- Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Chat context filters and token budget.
-- Command inventory, syntax, authorization settings and enforcement for built-in official commands.
-- Timing and criteria for automatic work mode and when a one-task command takes effect.
-- What to include when generating historical summaries and who can see them across workspaces.
-- Verify effective tool permissions when opening hosted sessions in Web and restoring them after restart.
+QQ and Feishu share multiline command feedback. /help lists commands available to the sender and /status reads current state directly. The dedicated instance disables official session commands. Reuse is limited to hosted binding history for this subject. The UI explains the limitation for ordinary Web sessions.
+
+The development build defaults to manual activation and waits for tasks and queued requests to clear before rebinding. Work triggers, summary input and context limits follow the provisional choices in the [guide](guide.md). Exact token budgeting and future tool extensions remain open. See [verification](acceptance.md) for permissions after Web restore.
