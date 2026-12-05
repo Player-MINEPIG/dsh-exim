@@ -1,0 +1,34 @@
+# Development verification and Agent preset evaluation
+
+[中文](acceptance.zh.md) · [Reproduction](guide.md)
+
+On 2026-12-05 the development build was 0.1.0-dev.0, source 672f72d, merged into dev at ba6d19c. Local Node was 22.23.1 and AWS Node was 24.22.0. Both used DSH and official IM 0.2.3-alpha.3.
+
+## Normal entry points
+
+- The local Web sidebar opened the full management panel on the right. The UI saved workspace, preset and model, activated a QQ subject and opened a workspace-hosted conversation showing the loopback model response. Official IM derives IDs from key and generation and rejects a collision with an ordinary session. Workspace attachment requires identical resolved paths.
+- All ten tests passed with official Feishu decoding enabled. The isolated Web smoke test passed authentication, official QQ decoding, silent discovery, command authorization, sender withdrawal, rejection of another member's withdrawal, replies, rebinding, summary editing, retention and restart. Model and HTTP transport used loopback fixtures.
+- The isolated AWS instance admitted only the designated QQ test group and used Magpie group/gpt-ds-eco. Live checks covered silent discovery, manual activation, queue receipts, model replies, multiline help, status during execution, automatic summary and exim_history in the replacement session. Proactive participation stayed off. Cross-member withdrawal, quiet-hour boundaries and probability policy were exercised in isolation.
+- QQ paragraph wrapping caused the official parser to miss /status. The model received the initial request and returned the test working directory to the group. After adding plugin parsing the command returned status directly. Inbound to outbound times were about 28 seconds and 2.3 seconds respectively, with second-resolution inbound timestamps. The fixed command left the hosted delivery count unchanged. This is one incident retest.
+- The Feishu fixture used official decoding for ordinary context, mentions, help and unauthorized commands. Live Feishu connectivity and publication require separate verification. Platform quotas, tasks exceeding the QQ passive window, interruption during publication and concurrent processes have no live coverage.
+
+## Permission comparison
+
+The baseline QQ restricted-network preset 1.3.0 targets DSH 0.2.1-rc.2. Its isolated AWS copy passed verify-mount, verify-identity and verify-files. The identity and file scripts referenced a removed third-party IM path. The test copy used archived 5.9.1 and a copy of the original image fixture. The baseline offers eleven tools including web access, tasks, identity-scoped files and images. This evaluation reran the mount, identity and file cases. Full legacy integration and external image generation remain unverified.
+
+The built-in minimal preset still includes shell and image capabilities. An early Web-first restore exposed a wider tool list, while execution guards denied file reads and direct sends. Official IM shares an already open Agent. Creation-time restrictions alone cannot guarantee the restored declaration list.
+
+Use exim-chat as the group baseline. It mounts chat instructions, compaction and official session queries, with inherited restrictions, creation and restore checks, and execution guards. Query targets are checked against the subject even within a shared workspace. The smoke test saw exactly five tools before and after restart.
+
+| Task | Result |
+|---|---|
+| Read this chat and binding summaries | im_history and exim_history succeeded |
+| Search an earlier session of this subject | session_event_search succeeded. session_event_read is also exposed for raw events |
+| Specify another chat or unrelated session | Execution denied |
+| Send directly or use general file reads | Execution denied. The plugin publishes according to subject and time policy |
+
+## Migration and open decisions
+
+Create and rebind per chat, retain the previous session and summary, check actual tools, model and workspace, then repeat after restart. To roll back, select the prior session in history. Legacy third-party sessions require separate migration because official IM cannot adopt them directly. The new baseline omits the former web, file, image and task capabilities.
+
+For future extensions, start with subject-authorized read queries, then evaluate directory-scoped files and images. Resolve identity and scope from the calling session and reject arguments targeting other identities or directories. Authorize writes and publication separately. Retest scope violations, revocation and restore for each extension. Official raw queries can reveal complete events in authorized sessions, so keep private material out of group workspaces. The extension inventory remains undecided.
