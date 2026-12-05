@@ -198,19 +198,67 @@
   border-top: 1px solid var(--line);
 }
 .ex-settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
-  gap: 12px;
-  align-items: start;
+  container-type: inline-size;
 }
-.ex-settings > details {
-  min-width: 0;
+.ex-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.ex-sections button {
+  border-color: transparent;
+  padding: 7px 16px;
+  color: var(--muted);
+}
+.ex-sections button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 600;
+}
+.ex-panel .ex-sections button[aria-pressed='true']:hover {
+  background: var(--ink);
+}
+.ex-settings > .ex-grid {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding-inline: 8px;
+  padding: 20px;
 }
-.ex-settings > details[open] {
-  grid-column: 1/-1;
+.ex-retention {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 4px 12px;
+}
+.ex-retention .ex-settings > .ex-grid {
+  padding: 8px 0;
+  border: none;
+}
+.ex-auto .ex-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.ex-auto .ex-label {
+  font-weight: 600;
+}
+.ex-auto .ex-source {
+  order: 0;
+}
+.ex-auto .ex-row > small:last-child {
+  flex-basis: 100%;
+}
+.ex-settings .ex-label {
+  font-weight: 500;
+}
+@container (max-width:560px) {
+  .ex-settings > .ex-grid {
+    padding: 14px;
+  }
+  .ex-sections button {
+    padding: 6px 9px;
+  }
 }
 .ex-card .ex-settings {
   margin-inline: 8px;
@@ -370,7 +418,8 @@
   background: Canvas;
   color: CanvasText;
 }
-.ex-grid > :is(.ex-row, label) > input[type='checkbox'] {
+:is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+  > input[type='checkbox'] {
   appearance: none;
   cursor: pointer;
   width: 34px;
@@ -380,7 +429,8 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--ink) 36%, transparent);
 }
-.ex-grid > :is(.ex-row, label) > input[type='checkbox']::before {
+:is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+  > input[type='checkbox']::before {
   content: '';
   display: block;
   width: 16px;
@@ -388,10 +438,12 @@
   background: white;
   border-radius: 50%;
 }
-.ex-grid > :is(.ex-row, label) > input[type='checkbox']:checked {
+:is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+  > input[type='checkbox']:checked {
   background: var(--accent);
 }
-.ex-grid > :is(.ex-row, label) > input[type='checkbox']:checked::before {
+:is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+  > input[type='checkbox']:checked::before {
   transform: translateX(14px);
 }
 .ex-panel .ex-save {
@@ -447,4 +499,80 @@
 .ex-panel .ex-tools input {
   margin: 0;
   accent-color: var(--accent);
+}
+.ex-tools small,
+.ex-tools code {
+  display: block;
+}
+.ex-wide,
+.ex-heading,
+.ex-settings > [role='alert'] {
+  grid-column: 1/-1;
+}
+.ex-panel .ex-heading {
+  margin: 4px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ex-inline,
+.ex-hours label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ex-inline select {
+  flex: 0 0 100px;
+}
+.ex-inline input {
+  flex: 1;
+}
+.ex-inline small {
+  white-space: nowrap;
+}
+.ex-hours {
+  display: grid;
+  gap: 8px;
+}
+.ex-hours input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ex-tools label {
+  align-items: flex-start;
+  padding: 8px 0;
+}
+.ex-panel .ex-tools input {
+  margin-top: 4px;
+}
+.ex-tools code {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.ex-state[data-state='已暂停']::before {
+  background: var(--muted);
+}
+.ex-settings .ex-grid {
+  row-gap: 20px;
+}
+.ex-settings .ex-grid details summary {
+  font-weight: 500;
+}
+.ex-settings .ex-grid details .ex-grid {
+  padding-bottom: 4px;
+}
+.ex-settings .ex-source button {
+  margin-left: 6px;
+}
+.ex-settings .ex-row > small:not(.ex-source) {
+  line-height: 1.6;
+}
+.ex-panel .ex-save {
+  z-index: 1;
+}
+.ex-panel .ex-grid input[type='time'] {
+  min-width: 0;
 }

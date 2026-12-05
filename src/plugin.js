@@ -1,3 +1,4 @@
+import { migrate } from './migrate.js'
 import { accounts, changeAccount } from './accounts.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,11 +23,7 @@ export function apply(ctx, { storageDir }) {
   const state = fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file, 'utf8'))
     : { global: {}, subjects: {} }
-  // Drop legacy directory overrides without changing recorded session compositions.
-  delete state.global.cwd
-  for (const bot of Object.values(state.bots ?? {})) delete bot.cwd
-  for (const subject of Object.values(state.subjects))
-    delete subject.overrides.cwd
+  migrate(state)
   function save() {
     fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
       mode: 0o600,
@@ -138,6 +135,8 @@ export function apply(ctx, { storageDir }) {
         subjects().map(async (s) => ({
           key: s.key,
           active: s.active,
+          paused: !!s.paused,
+          canSend: io.writable(s.key),
           task: s.task,
           error: s.error,
           queue: s.queue.map(({ id, sender }) => ({ id, sender })),
@@ -186,6 +185,11 @@ export function apply(ctx, { storageDir }) {
       if (action === 'settings') {
         await checkSettings(ctx, state, 'subject', key, values)
         s.overrides = values
+      } else if (action === 'resume') {
+        await router.serial(key, () => {
+          s.paused = false
+          delete s.error
+        })
       } else if (action === 'bind')
         await router.serial(key, () => router.bind(s, id))
       else {

@@ -155,8 +155,10 @@ export function host(ctx, state) {
       const space = spaces.get(workspace)
       if (!space) throw Error('请选择工作区')
       const source = sourceFor(s.key)
-      if ((record?.meta.writable ?? c.writable) && !source?.writable)
-        throw Error('官方接入规则禁止写入')
+      if (!source?.writable)
+        throw Error('请先在机器人配置的接入规则中允许发送消息')
+      if (record?.meta.writable === false)
+        throw Error('旧会话为只读，请新建会话')
       if (!record) {
         const cwd = await realpath(space.path)
         const { agentPreset, provider, model } = c
@@ -171,7 +173,7 @@ export function host(ctx, state) {
           throw Error('请检查预设、提供商和模型')
         if (c.tools.some((t) => !safeTools.includes(t)))
           throw Error('群聊工具范围仅支持 ' + safeTools.join(', '))
-        const tools = c.tools.filter((t) => c.readable || !t.startsWith('im_'))
+        const tools = c.tools
         record = await sessions.ensure({
           key: 'exim:' + randomUUID(),
           owner: 'dsh-exim',
@@ -186,8 +188,7 @@ export function host(ctx, state) {
           meta: {
             subject: s.key,
             workspace,
-            writable: c.writable,
-            readable: c.readable,
+            writable: true,
           },
         })
       }
@@ -214,7 +215,7 @@ export function host(ctx, state) {
         id: record.sessionId,
         workspace,
         writable: record.meta.writable,
-        readable: record.meta.readable,
+
         tools: record.composition.restrict.allow,
         composition: record.composition,
         start: Date.now(),

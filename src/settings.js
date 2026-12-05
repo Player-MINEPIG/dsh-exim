@@ -4,8 +4,6 @@ export const defaults = {
   provider: '',
   model: '',
   auto: false,
-  readable: true,
-  writable: true,
   tools: [
     'im_history',
     'im_read',
@@ -50,9 +48,6 @@ export const creation = [
   'model',
   'workspace',
   'agentPreset',
-  'auto',
-  'readable',
-  'writable',
   'tools',
 ]
 export const choices = {
@@ -92,6 +87,15 @@ export function validate(values) {
       throw Error('Invalid time')
     if (key === 'zone') new Intl.DateTimeFormat('en', { timeZone: value })
   }
+  for (const [a, b] of [
+    ['judgeProvider', 'judgeModel'],
+    ['start', 'end'],
+  ]) {
+    if (Object.hasOwn(values, a) !== Object.hasOwn(values, b))
+      throw Error('请成组设置判断模型或发言时段')
+  }
+  if (Boolean(values.judgeProvider) !== Boolean(values.judgeModel))
+    throw Error('请选择完整的判断提供商和模型')
   return values
 }
 export function allowed(settings, now) {
@@ -121,12 +125,12 @@ export function botOf(key) {
   return key?.includes('|') ? key.split('|', 1)[0] : ''
 }
 
-export function routes(c) {
+export function routes(c, active) {
   return {
     session: { provider: c.provider, model: c.model },
     judge: {
-      provider: c.judgeProvider || c.provider,
-      model: c.judgeModel || c.model,
+      provider: c.judgeProvider || active?.provider || c.provider,
+      model: c.judgeModel || active?.model || c.model,
     },
   }
 }

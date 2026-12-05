@@ -26,7 +26,10 @@ test('host catalog exposes names and IDs only and isolates provider failures', a
 })
 test('decision fallback uses the effective session pair, including inherited bot settings', async () => {
   assert.deepEqual(routes(state.global).judge, { provider: 'a', model: 'a1' })
-  await checkSettings(ctx, state, 'subject', 'qq:1|group', { judgeModel: 'b1' })
+  await checkSettings(ctx, state, 'subject', 'qq:1|group', {
+    judgeProvider: 'b',
+    judgeModel: 'b1',
+  })
   await assert.rejects(
     checkSettings(ctx, state, 'subject', 'qq:1|group', { judgeModel: '' }),
     /判断模型/,

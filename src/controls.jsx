@@ -1,0 +1,102 @@
+import React, { useState } from 'react'
+
+const seconds = [
+  ['秒', 1],
+  ['分钟', 60],
+  ['小时', 3600],
+  ['天', 86400],
+]
+const milliseconds = [
+  ['毫秒', 1],
+  ...seconds.map(([name, n]) => [name, n * 1000]),
+]
+export const durations = [
+  'activeSeconds',
+  'idleSeconds',
+  'cooldownSeconds',
+  'retentionMs',
+]
+
+export function Duration({ field, label, value, set }) {
+  const units = field === 'retentionMs' ? milliseconds : seconds
+  const [chosen, choose] = useState(null)
+  const scale =
+    chosen ??
+    (value ? units.filter(([, n]) => value % n === 0).at(-1)?.[1] : 3600) ??
+    1
+  return (
+    <div className="ex-inline">
+      <input
+        aria-label={label}
+        type="number"
+        min={0}
+        step="any"
+        value={value / scale}
+        onChange={(e) => {
+          choose(scale)
+          set(Number(e.target.value) * scale)
+        }}
+      />
+      <select
+        aria-label={label + '单位'}
+        value={scale}
+        onChange={(e) => choose(Number(e.target.value))}
+      >
+        {units.map(([name, n]) => (
+          <option key={name} value={n}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+export function Hours({ start, end, set }) {
+  const all = start === end
+  const [last, remember] = useState(null)
+  return (
+    <div className="ex-hours">
+      <label>
+        <input
+          type="checkbox"
+          checked={all}
+          onChange={(e) => {
+            if (e.target.checked) {
+              remember({ start, end })
+              set({ start, end: start })
+            } else set(last ?? { start: '08:00', end: '23:00' })
+          }}
+        />
+        全天
+      </label>
+      {!all && (
+        <div className="ex-inline">
+          <input
+            type="time"
+            aria-label="开始时间"
+            value={start}
+            onChange={(e) => set({ start: e.target.value, end })}
+          />
+          <span>至</span>
+          <input
+            type="time"
+            aria-label="结束时间"
+            value={end}
+            onChange={(e) => set({ start, end: e.target.value })}
+          />
+          {end < start && <small>次日</small>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export const toolNames = {
+  im_history: ['查阅聊天记录', '按时间查看本聊天的消息'],
+  im_read: ['读取指定消息', '按标识读取消息和可用附件'],
+  im_members: ['查询群成员', '查看本群成员及其标识'],
+  exim_history: ['查看绑定历史', '读取本聊天曾绑定的会话和摘要'],
+  session_event_search: ['搜索会话记录', '在可访问的会话中检索内容'],
+  session_event_read: ['读取会话原文', '查看可访问的会话事件详情'],
+}

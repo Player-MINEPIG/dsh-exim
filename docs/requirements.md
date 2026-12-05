@@ -25,8 +25,11 @@ Global defaults cover hosted-session creation, the decision model, context rules
 | Hosted-session creation settings | Resolve these when creating a session. Changes at any level apply only to future sessions. Existing sessions retain their creation settings. |
 | Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. Clearing an override immediately restores the effective parent value. |
 
-- Hosted-session settings include workspace, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
-- Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
+- New sessions select workspace, Agent preset, provider, model and tools. Official admission rules govern replies, command acknowledgments and proactive messages. Creating a binding requires send permission. Tools control explicit queries. Context policy controls automatic background.
+- All four decisions share a model. Follow the bound session by default, using the historical session for its summary, or select a provider and model together. Each task has its own conditions and prompt.
+- Automatic creation and binding applies to unbound, unpaused chats. Manual unbinding pauses the chat until manual binding or resumption. Resumption applies the effective policy to subsequent messages.
+- Grant command access per bot or chat. Migration preserves global grants for existing inheriting chats. Former read-only settings disable automatic creation. Existing read-only bindings stay restricted. Legacy IM query restrictions become tool restrictions.
+- Separate chat management, bot configuration and global defaults. Distinguish current bindings from new-session settings and reveal relevant controls by task. Inherit both time endpoints together and offer all-day operation. Show duration units and percentages. Save service-wide retention separately under global advanced settings.
 
 ## Binding history and retrieval
 

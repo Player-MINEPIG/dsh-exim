@@ -25,6 +25,8 @@ export async function models(llm, provider) {
 // Check only changed selections, so an offline provider cannot block unrelated edits.
 export async function checkSettings(ctx, state, scope, key, values) {
   validate(values)
+  if (scope === 'global' && values.admins !== undefined)
+    throw Error('请在机器人或聊天中授权成员')
   const current =
     scope === 'global'
       ? state.global

@@ -129,11 +129,12 @@ test('batch silence cannot open a topic, timer respects candidates, cutoff and u
     probability: 1,
     topicMode: 'only',
     topics: ['music'],
-    idleSeconds: 1,
+    activeSeconds: 1,
+    idleSeconds: 600,
     end: '12:01',
   })
   const s = await f.receive('discussion', 'a', false)
-  await f.r.decisions.get(s.key)
+  assert.equal(f.r.decisions.has(s.key), false)
   assert.equal(f.delivered.length, 0)
   f.advance(1100)
   await f.r.tick(s)
@@ -233,4 +234,37 @@ test('queued input survives official history expiry and retains its sender', asy
   assert.equal(s.task.sender, 'b')
   assert.match(f.delivered[1].content, /second/)
   assert.equal(f.delivered[1].trigger, undefined)
+})
+test('manual unbinding pauses automatic creation until explicitly resumed', async () => {
+  const f = fixture({ auto: true, summary: false })
+  const s = await f.receive('first')
+  await f.finish(s)
+  await f.r.bind(s, null)
+  assert.equal(s.paused, true)
+  await f.receive('ignored')
+  assert.equal(s.active, null)
+  await f.r.bind(s, 'replacement')
+  assert.equal(s.paused, false)
+  await f.receive('next')
+  assert.doesNotMatch(f.delivered.at(-1).content, /ignored/)
+})
+test('decision fallback follows the bound session and summarizes with the ended session', async () => {
+  const f = fixture({
+    auto: true,
+    provider: 'new',
+    model: 'new',
+    summary: true,
+  })
+  const s = await f.receive('first')
+  await f.finish(s)
+  s.active.composition = { provider: 'old', model: 'old' }
+  assert.equal(f.r.decisionConfig(s).judgeModel, 'old')
+  const seen = []
+  f.io.judge = async (c) => {
+    seen.push(c.judgeProvider)
+    return 'done'
+  }
+  await f.r.bind(s, 'next')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(seen, ['old'])
 })

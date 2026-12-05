@@ -224,7 +224,6 @@ try {
       workspace,
       provider: 'fixture',
       model: 'test',
-      admins: [],
     },
   })
   await api({ action: 'bind', key })
@@ -296,6 +295,26 @@ try {
   await until(async () =>
     (await fixture('sent')).some((x) => x.includes('机器人状态')),
   )
+  await api({ action: 'settings', key, values: { auto: true, summary: false } })
+  await api({ action: 'bind', key, id: null })
+  assert.equal((await subject()).paused, true)
+  const lastSeen = () =>
+    JSON.parse(fs.readFileSync(file, 'utf8')).subjects[key].seen
+  const seen = lastSeen()
+  await inject('pause check')
+  await until(async () => lastSeen() > seen)
+  assert.equal((await subject()).active, null)
+  await api({ action: 'resume', key })
+  await inject('resume check')
+  await until(async () => (await subject()).active)
+  await api({ action: 'bind', key, id: null })
+  const rule = (await api()).rules[0]
+  await api({
+    action: 'rule',
+    previous: rule,
+    rule: { ...rule, writable: false },
+  })
+  await assert.rejects(api({ action: 'bind', key }), /允许发送/)
   console.log('DSH smoke passed:', home)
 } finally {
   await stop()

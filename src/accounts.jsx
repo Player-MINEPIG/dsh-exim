@@ -183,7 +183,7 @@ function Rule({ row, bots, run }) {
           set={(v) => update('chats', v)}
         />
         <Scope
-          label="允许的发送者"
+          label="允许机器人接收其消息的成员"
           value={value.users}
           set={(v) => update('users', v)}
         />
@@ -198,12 +198,14 @@ function Rule({ row, bots, run }) {
           </select>
         </label>
         <label>
-          允许回复
+          允许向聊天发送消息
           <input
             type="checkbox"
+            aria-label="允许向聊天发送消息"
             checked={value.writable}
             onChange={(e) => update('writable', e.target.checked)}
           />
+          <small>包括回复、指令回执和主动发言。关闭后无法新建绑定。</small>
         </label>
       </div>
       <div className="ex-actions">
