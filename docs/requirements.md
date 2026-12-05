@@ -96,6 +96,17 @@ After successfully queuing a request, tell the sender “Message queued. Executi
 
 The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
 
+## Group members and command permissions
+
+The first version has two group membership categories. Official IM admission rules apply to both.
+
+| Member | Allowed actions |
+|---|---|
+| Regular member | Chat, mention the bot to request work, steer a task they assigned and withdraw their own pending requests. |
+| Command-enabled member | All regular actions plus restricted commands, such as selecting work mode for one task, managing candidate topics and stopping the current task. |
+
+Both groups can use the self-service command to withdraw their own pending requests. Command access does not confer requester status. Ordinary mentions from other members still queue during work. A requester steering a task by mention must also satisfy the permission check for any restricted command.
+
 ## Management interface
 
 A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
@@ -105,7 +116,8 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 ## Open decisions and verification
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Chat context filters and token budget, withdrawal command syntax and topic command permissions.
+- Chat context filters and token budget.
+- Command inventory, syntax, authorization settings and enforcement for built-in official commands.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
