@@ -1,0 +1,97 @@
+.ex-panel {
+  height: 100%;
+  overflow: auto;
+  color: inherit;
+  font: 14px/1.55 system-ui;
+  overflow-wrap: anywhere;
+}
+.ex-body {
+  max-width: 960px;
+  margin: auto;
+  padding: 32px clamp(16px, 4vw, 52px) 100px;
+}
+.ex-panel h1 {
+  font-size: 26px;
+  letter-spacing: 0.02em;
+}
+.ex-panel h2 {
+  font-size: 18px;
+  margin-top: 32px;
+}
+.ex-panel fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.ex-card {
+  border: 1px solid #8885;
+  border-radius: 14px;
+  padding: 12px 20px;
+  margin: 12px 0;
+}
+.ex-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 9px 0;
+}
+.ex-panel section {
+  padding: 12px 0;
+}
+.ex-panel details details {
+  border-top: 1px solid #8883;
+  margin-top: 12px;
+}
+.ex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 18px;
+  padding: 10px 0;
+}
+.ex-panel :is(input, select, textarea, button) {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #8886;
+  border-radius: 8px;
+  background: transparent;
+  padding: 7px 10px;
+}
+.ex-panel :is(input:not([type='checkbox']), select, textarea) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+.ex-panel textarea {
+  min-height: 82px;
+  resize: vertical;
+}
+.ex-panel option {
+  color: CanvasText;
+  background: Canvas;
+}
+.ex-panel button {
+  cursor: pointer;
+  margin: 6px 6px 0 0;
+}
+.ex-panel button:hover {
+  background: #80808020;
+}
+.ex-panel button.primary {
+  background: #166459;
+  color: white;
+}
+.ex-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ex-panel small {
+  display: block;
+  opacity: 0.8;
+}
+.ex-panel small button {
+  border: 0;
+  text-decoration: underline;
+}
+.ex-panel [role='alert'] {
+  color: #c55235;
+}

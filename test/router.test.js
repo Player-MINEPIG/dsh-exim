@@ -1,0 +1,236 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Router } from '../src/router.js'
+import { allowed, background, defaults, validate } from '../src/settings.js'
+
+function fixture(global = {}) {
+  let time = Date.parse('2026-01-01T12:00Z')
+  const state = { global: { zone: 'UTC', ...global }, subjects: {} }
+  const sent = [],
+    delivered = [],
+    messages = new Map()
+  const io = {
+    busy: () => false,
+    latest: () => messages.size,
+    get: (key) => messages.get(key),
+    prepare: async (s, id) => ({ id: id ?? 'session', writable: true }),
+    attach: async () => {},
+    detach: async () => {},
+    reply: async (s, m, text) => sent.push(text),
+    publish: async (s, text) => sent.push(text),
+    deliver: async (s, d) => delivered.push(d),
+    judge: async () => ({ join: false, open: false }),
+    stop: async () => {},
+    transcript: async () => [],
+  }
+  const r = new Router(
+    state,
+    io,
+    () => {},
+    () => time,
+  )
+  async function receive(
+    text,
+    sender = 'a',
+    addressed = true,
+    chat = 'qq:1|g',
+  ) {
+    const seq = messages.size + 1,
+      key = 'm' + seq
+    const [name, ...args] = text.slice(1).split(' ')
+    const m = {
+      seq,
+      key,
+      text,
+      sender: { id: sender },
+      addressed,
+      chat: { key: chat },
+      command: text.startsWith('/')
+        ? { name, rawInput: args.join(' ') }
+        : undefined,
+    }
+    messages.set(key, m)
+    await r.receive(m)
+    return state.subjects[chat]
+  }
+  return {
+    r,
+    io,
+    state,
+    sent,
+    delivered,
+    receive,
+    advance: (ms) => (time += ms),
+    finish: (s) =>
+      r.finish(s, {
+        status: 'done',
+        segments: [{ kind: 'text', text: 'answer' }],
+      }),
+  }
+}
+test('pending commands stay silent, activation excludes previous messages and enforces unique sessions', async () => {
+  const f = fixture()
+  const s = await f.receive('/stop')
+  await f.receive('hidden')
+  assert.deepEqual(f.sent, [])
+  await f.r.bind(s, 'old')
+  await f.receive('background', 'a', false)
+  await f.receive('trigger')
+  assert.doesNotMatch(f.delivered[0].content, /hidden/)
+  assert.match(f.delivered[0].content, /background.*trigger/)
+  const b = await f.receive('other', 'b', true, 'lark:1|g')
+  await assert.rejects(f.r.bind(b, 'old'))
+  await assert.rejects(f.r.bind(s, 'new'))
+  await f.finish(s)
+  await f.r.bind(s, 'new')
+  assert.equal(s.history[0].id, 'old')
+})
+test('only the dispatcher steers, only the sender withdraws, commands stay out of the agent', async () => {
+  const f = fixture({ auto: true, admins: ['a', 'c'] })
+  const s = await f.receive('/work investigate')
+  await f.receive('adjust')
+  assert.equal(f.delivered[1].mode, 'steer')
+  await f.receive('queued', 'b')
+  const undo = '/undo ' + s.queue[0].id
+  assert.ok(f.sent[0].includes(undo))
+  await f.receive(undo, 'c')
+  assert.equal(s.queue.length, 1)
+  await f.receive(undo, 'b')
+  await f.receive('/clear', 'b')
+  assert.equal(s.queue.length, 0)
+  assert.equal(f.delivered.length, 2)
+  await f.receive('next', 'c')
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.equal(s.task.sender, 'c')
+  assert.equal(f.delivered.at(-1).mode, 'followup')
+})
+test('silent decisions retain context, failed delivery retains progress, trigger appears once', async () => {
+  const f = fixture({ auto: true, join: true, batch: 1 })
+  const s = await f.receive('remember', 'a', false)
+  const deliver = f.io.deliver
+  f.io.deliver = async () => {
+    throw Error('offline')
+  }
+  await assert.rejects(f.receive('retry'))
+  assert.equal(s.pending.length, 1)
+  f.io.deliver = deliver
+  await f.receive('unique')
+  assert.match(f.delivered[0].content, /remember/)
+  assert.equal(f.delivered[0].content.split('unique').length, 2)
+  assert.deepEqual(s.pending, [])
+})
+test('batch silence cannot open a topic, timer respects candidates, cutoff and user replies', async () => {
+  const f = fixture({
+    auto: true,
+    open: true,
+    batch: 1,
+    method: 'random',
+    probability: 1,
+    topicMode: 'only',
+    topics: ['music'],
+    idleSeconds: 1,
+    end: '12:01',
+  })
+  const s = await f.receive('discussion', 'a', false)
+  await f.r.decisions.get(s.key)
+  assert.equal(f.delivered.length, 0)
+  f.advance(1100)
+  await f.r.tick(s)
+  await f.r.decisions.get(s.key)
+  assert.match(f.delivered[0].content, /music/)
+  f.advance(60000)
+  await f.finish(s)
+  assert.deepEqual(f.sent, [])
+  await f.receive('night')
+  await f.finish(s)
+  assert.deepEqual(f.sent, ['answer'])
+})
+test('overnight intervals, validation, newest twenty and dynamic inheritance', () => {
+  const c = { ...defaults, zone: 'UTC', start: '23:00', end: '08:00' }
+  assert.ok(allowed(c, Date.parse('2026-01-01T23:00Z')))
+  assert.ok(!allowed(c, Date.parse('2026-01-01T08:00Z')))
+  assert.throws(() => validate({ probability: 2 }))
+  const rows = Array.from({ length: 25 }, (_, seq) => ({
+    seq,
+    key: String(seq),
+    sender: { id: 'a' },
+    text: 'x',
+  }))
+  assert.deepEqual(
+    background(rows, rows.at(-1), c).map((x) => x.seq),
+    rows.slice(4, 24).map((x) => x.seq),
+  )
+  const f = fixture({ limit: 2 }),
+    s = { overrides: { limit: 1 } }
+  f.state.global.limit = 5
+  assert.equal(f.r.config(s).limit, 1)
+  delete s.overrides.limit
+  assert.equal(f.r.config(s).limit, 5)
+})
+test('QQ paragraph commands bypass the model and enforce sender permissions', async () => {
+  const f = fixture({ auto: true, admins: ['a'] })
+  for (const [seq, sender] of [
+    [1, 'a'],
+    [2, 'b'],
+  ]) {
+    await f.r.receive(
+      {
+        key: 'q' + seq,
+        seq,
+        chat: { key: 'qq:1|g' },
+        sender: { id: sender },
+        addressed: true,
+        text: ' /status',
+        content: {
+          children: [
+            {
+              type: 'p',
+              children: [{ type: 'text', attrs: { content: ' /status' } }],
+            },
+          ],
+        },
+      },
+      'bot',
+    )
+  }
+  assert.match(f.sent[0], /机器人状态.*聊天.*排队 · 0/s)
+  assert.match(f.sent[1], /无此指令权限/)
+  assert.deepEqual(f.delivered, [])
+})
+test('help lists only commands available to this member', async () => {
+  const f = fixture({ auto: true, admins: ['admin'] })
+  await f.receive('/help', 'member')
+  await f.receive('/help', 'admin')
+  assert.match(f.sent[0], /\/undo/)
+  assert.doesNotMatch(f.sent[0], /\/stop/)
+  for (const command of ['help', 'undo', 'status', 'work', 'stop', 'topics'])
+    assert.ok(f.sent[1].includes('/' + command))
+  assert.deepEqual(f.delivered, [])
+})
+test('an outstanding join decision never blocks or duplicates a direct request', async () => {
+  const f = fixture({ auto: true, join: true, batch: 1 })
+  let resolve
+  f.io.judge = () =>
+    new Promise((done) => {
+      resolve = done
+    })
+  const s = await f.receive('discussion', 'a', false)
+  const decision = f.r.decisions.get(s.key)
+  await f.receive('urgent')
+  resolve({ join: true, seq: 1 })
+  await decision
+  assert.equal(f.delivered.length, 1)
+  assert.match(f.delivered[0].content, /urgent/)
+})
+test('queued input survives official history expiry and retains its sender', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('first')
+  await f.receive('second', 'b')
+  await f.finish(s)
+  f.io.get = () => undefined
+  await f.r.tick(s)
+  assert.equal(s.task.sender, 'b')
+  assert.match(f.delivered[1].content, /second/)
+  assert.equal(f.delivered[1].trigger, undefined)
+})

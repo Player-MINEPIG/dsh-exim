@@ -11,7 +11,7 @@ The first version focuses on group bots for QQ and Feishu. The independent dsh-e
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
 
 1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
-2. Users can select an existing session. For both manual and automatic creation, resolve the workspace and permissions from global defaults and subject overrides before creating and binding a separate hosted session.
+2. The first version binds only sessions hosted by the official IM service. Users can select an eligible existing hosted session. Explain in the UI that ordinary Web sessions cannot be bound directly. For both manual and automatic creation, resolve the workspace and permissions from global defaults and subject overrides before creating and binding a separate hosted session. Attach the hosted session to the selected workspace so users can open it from the Web sidebar.
 3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
 
 While pending, register the subject only. Skip evaluation, injection, wake-up and replies for the discovery message and subsequent pending messages. Prevent fallback to the official shared session. Start processing new messages upon activation and exclude pending messages from automatic history selection. Official storage still follows its retention rules, and explicit queries follow soft filtering.
@@ -98,6 +98,8 @@ The Agent can still consult group history during work. Deliver steering instruct
 
 ## Group members and command permissions
 
+QQ and Feishu use the same feedback headings, field order, status labels and commands, with native reply references. Both member roles can use `/help` to see the commands and examples available to them.
+
 The first version has two group membership categories. Official IM admission rules apply to both.
 
 | Member | Allowed actions |
@@ -120,4 +122,4 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 - Command inventory, syntax, authorization settings and enforcement for built-in official commands.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
-- Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
+- Verify effective tool permissions when opening hosted sessions in Web and restoring them after restart.
