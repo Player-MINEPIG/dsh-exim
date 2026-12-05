@@ -1,8 +1,11 @@
+import { migrate } from './migrate.js'
+import { accounts, changeAccount } from './accounts.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Router } from './router.js'
 import { host } from './host.js'
-import { defaults, validate, allowed } from './settings.js'
+import { checkSettings, models, safeTools } from './catalog.js'
+import { defaults, allowed } from './settings.js'
 
 export const name = 'dsh-exim'
 export const inject = [
@@ -20,6 +23,7 @@ export function apply(ctx, { storageDir }) {
   const state = fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file, 'utf8'))
     : { global: {}, subjects: {} }
+  migrate(state)
   function save() {
     fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
       mode: 0o600,
@@ -107,19 +111,32 @@ export function apply(ctx, { storageDir }) {
 
   async function view() {
     const { retentionMs, maxRecords } = ctx.im.config
+    const presets = (await ctx.agentPresets.list())
+      .filter((p) => !p.broken)
+      .map(({ id, name }) => ({ id, name }))
+    const providers = ctx.llm
+      .listProviders()
+      .map(({ id, name }) => ({ id, name }))
     return {
       defaults,
       global: state.global,
+      bots: state.bots ?? {},
+      ...accounts(ctx),
       retention: { retentionMs, maxRecords },
       workspaces: ctx.workspaceRegistry
         .list()
         .map(({ id, path, title }) => ({ id, path, title })),
-      presets: (await ctx.agentPresets.list()).map((p) => p.id),
-      providers: ctx.llm.listProviders().map((p) => p.id),
+      // Keep the ID lists readable by clients still open during an upgrade.
+      presets: presets.map((p) => p.id),
+      providers: providers.map((p) => p.id),
+      options: { presets, providers },
+      safeTools,
       subjects: await Promise.all(
         subjects().map(async (s) => ({
           key: s.key,
           active: s.active,
+          paused: !!s.paused,
+          canSend: io.writable(s.key),
           task: s.task,
           error: s.error,
           queue: s.queue.map(({ id, sender }) => ({ id, sender })),
@@ -129,7 +146,26 @@ export function apply(ctx, { storageDir }) {
       ),
     }
   }
-  async function change({ key, action, values, id, text }) {
+  async function change(body) {
+    const { key, action, values, id, text } = body
+    if (['credentials', 'toggle', 'rule'].includes(action)) {
+      if (
+        subjects().some(
+          (s) => s.task || s.queue.length || io.busy(s.active?.id),
+        )
+      )
+        throw Error('请等待任务和队列结束后再调整接入')
+      return changeAccount(ctx, body)
+    }
+    if (action === 'botSettings') {
+      if (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
+        throw Error('机器人标识无效')
+      await checkSettings(ctx, state, 'bot', key, values)
+      state.bots ??= {}
+      state.bots[key] = values
+      save()
+      return
+    }
     if (action === 'retention') {
       const { retentionMs, maxRecords } = values
       if (
@@ -140,13 +176,21 @@ export function apply(ctx, { storageDir }) {
         throw Error('请输入正整数')
       state.retention = { retentionMs, maxRecords }
       Object.assign(ctx.im.config, state.retention)
-    } else if (action === 'settings' && key === undefined)
-      state.global = validate(values)
-    else {
+    } else if (action === 'settings' && key === undefined) {
+      await checkSettings(ctx, state, 'global', key, values)
+      state.global = values
+    } else {
       const s = state.subjects[key]
       if (!s || !Object.hasOwn(state.subjects, key)) throw Error('主体不存在')
-      if (action === 'settings') s.overrides = validate(values)
-      else if (action === 'bind')
+      if (action === 'settings') {
+        await checkSettings(ctx, state, 'subject', key, values)
+        s.overrides = values
+      } else if (action === 'resume') {
+        await router.serial(key, () => {
+          s.paused = false
+          delete s.error
+        })
+      } else if (action === 'bind')
         await router.serial(key, () => router.bind(s, id))
       else {
         const row = s.history.find((x) => x.entry === id)
@@ -178,6 +222,12 @@ export function apply(ctx, { storageDir }) {
               const admission = web.connection.admit(req)
               if (admission?.peer?.principal?.kind !== 'owner')
                 return send(403, { error: '请以 DSH 所有者身份登录' })
+              const provider = new URL(
+                req.url,
+                'http://localhost',
+              ).searchParams.get('models')
+              if (req.method === 'GET' && provider !== null)
+                return send(200, await models(ctx.llm, provider))
               if (req.method === 'POST') {
                 if (req.headers['x-exim'] !== '1')
                   return send(403, { error: '请求未授权' })
@@ -188,7 +238,12 @@ export function apply(ctx, { storageDir }) {
                   if (size > 131072) return send(413, { error: '请求过大' })
                   chunks.push(chunk)
                 }
-                await change(JSON.parse(Buffer.concat(chunks).toString()))
+                const body = JSON.parse(Buffer.concat(chunks).toString())
+                if (['settings', 'botSettings'].includes(body.action))
+                  await router.serial('settings', () => change(body))
+                else await change(body)
+                // Editing IM may remount this plugin. Read the new state on a fresh request.
+                if (body.action === 'rule') return send(200, { reload: true })
               } else if (req.method !== 'GET') return send(405, {})
               send(200, await view())
             } catch (error) {

@@ -1,14 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
-const safeTools = [
-  'im_history',
-  'im_read',
-  'im_members',
-  'exim_history',
-  'session_event_read',
-  'session_event_search',
-]
+import { safeTools } from './catalog.js'
+import { routes } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
@@ -16,8 +10,16 @@ export function host(ctx, state) {
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
   const busy = (id) => !!id && ctx.agents.get(id)?.status === 'running'
   const owned = (id) => sessions.of(id)?.owner === 'dsh-exim'
-  const sourceFor = (key) =>
-    im.config.sources.find((x) => x.id === im.chat(key)?.source)
+  const sourceFor = (key) => {
+    const chat = im.chat(key)
+    if (!chat) return
+    return im.config.sources.find(
+      (x) =>
+        x.id === chat.source &&
+        (x.bot === '*' || x.bot === chat.bot) &&
+        (!x.chats?.length || x.chats.includes(chat.ref.id)),
+    )
+  }
   // Web can resume the session before the IM host gets a chance to run its setup.
   function restrictRestored(agent) {
     const id = agent.session.id
@@ -153,25 +155,25 @@ export function host(ctx, state) {
       const space = spaces.get(workspace)
       if (!space) throw Error('请选择工作区')
       const source = sourceFor(s.key)
-      if ((record?.meta.writable ?? c.writable) && !source?.writable)
-        throw Error('官方接入规则禁止写入')
+      if (!source?.writable)
+        throw Error('请先在机器人配置的接入规则中允许发送消息')
+      if (record?.meta.writable === false)
+        throw Error('旧会话为只读，请新建会话')
       if (!record) {
-        const cwd = await realpath(c.cwd || space.path)
-        if (cwd !== (await realpath(space.path)))
-          throw Error(
-            '此版本 DSH 要求工作目录等于工作区目录。请为子目录建立工作区。',
-          )
+        const cwd = await realpath(space.path)
         const { agentPreset, provider, model } = c
         if (
-          !(await ctx.agentPresets.list()).some((p) => p.id === agentPreset) ||
+          !(await ctx.agentPresets.list()).some(
+            (p) => !p.broken && p.id === agentPreset,
+          ) ||
           !provider ||
           !model ||
-          !ctx.llm.listProviders().some((p) => p.id === provider)
+          !(await ctx.llm.isModelInCatalog(provider, model))
         )
           throw Error('请检查预设、提供商和模型')
         if (c.tools.some((t) => !safeTools.includes(t)))
           throw Error('群聊工具范围仅支持 ' + safeTools.join(', '))
-        const tools = c.tools.filter((t) => c.readable || !t.startsWith('im_'))
+        const tools = c.tools
         record = await sessions.ensure({
           key: 'exim:' + randomUUID(),
           owner: 'dsh-exim',
@@ -186,8 +188,7 @@ export function host(ctx, state) {
           meta: {
             subject: s.key,
             workspace,
-            writable: c.writable,
-            readable: c.readable,
+            writable: true,
           },
         })
       }
@@ -214,7 +215,7 @@ export function host(ctx, state) {
         id: record.sessionId,
         workspace,
         writable: record.meta.writable,
-        readable: record.meta.readable,
+
         tools: record.composition.restrict.allow,
         composition: record.composition,
         start: Date.now(),
@@ -252,8 +253,7 @@ export function host(ctx, state) {
     async judge(c, kind, data) {
       let text = ''
       for await (const chunk of ctx.llm.stream({
-        provider: c.judgeProvider || c.provider,
-        model: c.judgeModel || c.model,
+        ...routes(c).judge,
         system: c[kind + 'Prompt'],
         messages: [
           {

@@ -1,12 +1,9 @@
 export const defaults = {
   workspace: '',
-  cwd: '',
   agentPreset: 'exim-chat',
   provider: '',
   model: '',
   auto: false,
-  readable: true,
-  writable: true,
   tools: [
     'im_history',
     'im_read',
@@ -47,14 +44,10 @@ export const defaults = {
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 }
 export const creation = [
-  'workspace',
-  'cwd',
-  'agentPreset',
   'provider',
   'model',
-  'auto',
-  'readable',
-  'writable',
+  'workspace',
+  'agentPreset',
   'tools',
 ]
 export const choices = {
@@ -94,6 +87,15 @@ export function validate(values) {
       throw Error('Invalid time')
     if (key === 'zone') new Intl.DateTimeFormat('en', { timeZone: value })
   }
+  for (const [a, b] of [
+    ['judgeProvider', 'judgeModel'],
+    ['start', 'end'],
+  ]) {
+    if (Object.hasOwn(values, a) !== Object.hasOwn(values, b))
+      throw Error('请成组设置判断模型或发言时段')
+  }
+  if (Boolean(values.judgeProvider) !== Boolean(values.judgeModel))
+    throw Error('请选择完整的判断提供商和模型')
   return values
 }
 export function allowed(settings, now) {
@@ -117,4 +119,18 @@ export function background(messages, trigger, settings) {
     result.unshift({ seq: m.seq, sender: m.sender.id, text })
   }
   return result
+}
+
+export function botOf(key) {
+  return key?.includes('|') ? key.split('|', 1)[0] : ''
+}
+
+export function routes(c, active) {
+  return {
+    session: { provider: c.provider, model: c.model },
+    judge: {
+      provider: c.judgeProvider || active?.provider || c.provider,
+      model: c.judgeModel || active?.model || c.model,
+    },
+  }
 }

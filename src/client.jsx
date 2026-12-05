@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
-import { creation, choices } from './settings.js'
+import { Accounts } from './accounts.jsx'
+import { Duration, durations, Hours, toolNames } from './controls.jsx'
+import { creation, choices, botOf } from './settings.js'
 
 export const inject = ['slots', 'uiWorkspace']
 export function apply(ctx) {
@@ -38,76 +40,54 @@ export function apply(ctx) {
 }
 const labels = {
   workspace: '工作区',
-  cwd: '工作目录（留空使用工作区）',
   agentPreset: 'Agent 预设',
   provider: '模型提供商',
   model: '会话模型',
-  auto: '自动激活',
-  readable: '允许工具读取群历史',
-  writable: '允许回复',
-  tools: '工具白名单',
-  judgeProvider: '判断提供商（默认沿用会话配置）',
-  judgeModel: '判断模型（默认沿用会话配置）',
-  filter: '筛选背景',
-  filterMin: '筛选所需最少背景条数',
+  auto: '自动创建并绑定会话',
+  tools: '工具权限',
+  judgeProvider: '判断提供商',
+  judgeModel: '判断模型',
+  filter: '使用模型筛选上下文',
+  filterMin: '开始筛选的最少背景条数',
   filterPrompt: '背景筛选提示词',
   join: '主动接话',
-  joinMin: '判断接话所需最少消息数',
+  joinMin: '判断接话的最少背景条数',
   joinPrompt: '接话提示词',
   open: '主动开题',
   openPrompt: '开题提示词',
-  summary: '解绑时摘要',
+  summary: '解绑后自动生成会话摘要',
   summaryMin: '自动摘要所需最少文本字符数',
   summaryPrompt: '摘要提示词',
-  limit: '背景条数',
+  limit: '自动附带的历史消息上限',
   budget: '背景字符上限',
-  batch: '接话检查条数',
-  activeSeconds: '有新消息间隔（秒）',
-  idleSeconds: '空闲间隔（秒）',
+  batch: '累计多少条新消息后判断接话',
+  activeSeconds: '有新消息时的检查间隔',
+  idleSeconds: '无新消息时的开题检查间隔',
   method: '开题判断',
-  probability: '随机概率（0 至 1）',
-  cooldownSeconds: '成功开题间隔（秒）',
+  probability: '每次检查的开题概率',
+  cooldownSeconds: '主动开题冷却时间',
   topicMode: '选题方式',
   topics: '候选话题',
-  admins: '指令成员平台 ID',
-  workTools: '进入工作状态的工具调用数',
-  start: '主动发言开始',
-  end: '结束（与开始相同为全天）',
+  admins: '指令授权成员',
+  workTools: '自动进入工作状态的工具调用次数',
+  start: '主动发言时段',
+
   zone: '时区',
-  retentionMs: '保留期限（毫秒）',
-  maxRecords: '每聊消息上限',
+  retentionMs: '消息保留期限',
+  maxRecords: '每个聊天的消息上限',
 }
-const groups = {
-  托管会话: creation,
-  判断模型与提示词: [
-    'judgeProvider',
-    'judgeModel',
-    'filter',
-    'filterMin',
-    'filterPrompt',
-    'join',
-    'joinMin',
-    'joinPrompt',
-    'open',
-    'openPrompt',
-    'summary',
-    'summaryMin',
-    'summaryPrompt',
-  ],
-  聊天背景与工作状态: ['limit', 'budget', 'workTools', 'admins'],
-  主动发言: [
-    'start',
-    'end',
-    'zone',
-    'batch',
-    'activeSeconds',
-    'idleSeconds',
-    'method',
-    'probability',
-    'cooldownSeconds',
-    'topicMode',
-    'topics',
-  ],
+const hints = {
+  auto: '未绑定的聊天收到消息时创建会话。已暂停的聊天需手动恢复。',
+  tools: '仅控制 Agent 主动查询的权限。自动附带的聊天消息由上下文策略控制。',
+  limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
+  filter: '从近期消息中挑选与本轮有关的内容。',
+  join: '发现适合参与的讨论时回复，无需有人 @ 机器人。',
+  open: '定时检查时，如果没有合适的讨论，可以主动发起话题。',
+  admins:
+    '每行填写一个平台发送者 ID。仅授权成员可管理话题、指定工作模式和停止任务。',
+  workTools:
+    '单次任务达到该次数后进入工作状态。派发者可继续调整，其他请求排队。',
+  summary: '换绑也会结束旧绑定。关闭后仍可从绑定历史手动生成摘要。',
 }
 const names = {
   model: '模型判断',
@@ -116,27 +96,196 @@ const names = {
   prefer: '优先候选',
   only: '限定候选',
 }
-function Field({ field, value, set, data }) {
-  const options = {
-    ...choices,
-    workspace: data.workspaces.map((w) => w.id),
-    agentPreset: data.presets,
-  }[field]
+function display({ id, name }) {
+  return name && name !== id ? name + ' · ' + id : id
+}
+function Select({
+  field,
+  value,
+  set,
+  options,
+  empty,
+  disabled = false,
+  pending = false,
+}) {
+  const missing = value && !options.some((o) => o.id === value)
+  return (
+    <>
+      <select
+        aria-label={labels[field]}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => set(e.target.value)}
+      >
+        <option value="" disabled={empty === undefined || empty === null}>
+          {empty ?? '请选择'}
+        </option>
+        {missing && (
+          <option disabled value={value}>
+            {value}
+            {pending ? '' : '（不在当前列表）'}
+          </option>
+        )}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label ?? display(o)}
+          </option>
+        ))}
+      </select>
+      {missing && !pending && (
+        <small role="status">请重新选择或恢复继承。</small>
+      )}
+    </>
+  )
+}
+async function readModels(provider) {
+  const response = await fetch(
+    '/api/dsh-exim/state?models=' + encodeURIComponent(provider),
+  )
+  const result = await response.json()
+  if (!response.ok || !Array.isArray(result))
+    throw Error('模型列表读取失败，请刷新')
+  return result
+}
+function ModelSelect({ provider, cache, ...props }) {
+  const [result, setResult] = useState(null)
+  useEffect(() => {
+    let active = true
+    if (provider) {
+      if (!cache.has(provider)) cache.set(provider, readModels(provider))
+      cache.get(provider).then(
+        (options) => {
+          if (active) setResult({ provider, cache, options })
+        },
+        () => {
+          if (active) setResult({ provider, cache, error: true })
+        },
+      )
+    }
+    return () => {
+      active = false
+    }
+  }, [provider, cache])
+  const current =
+    result?.provider === provider && result.cache === cache ? result : null
+  const options = current?.options ?? []
+  const hint = !provider
+    ? '请先选择提供商'
+    : !current
+      ? '正在读取宿主模型…'
+      : current.error
+        ? '读取失败，请刷新重试'
+        : !options.length
+          ? '该提供商未列出模型'
+          : ''
+  return (
+    <>
+      <Select
+        {...props}
+        options={options}
+        disabled={!!hint && !props.empty}
+        pending={!!hint}
+      />
+      {hint && <small role="status">{hint}</small>}
+    </>
+  )
+}
+const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])].map(
+  (id) => ({ id }),
+)
+function Field({ field, value, set, data, effective }) {
   const props = {
     'aria-label': labels[field],
     value,
     onChange: (e) => set(e.target.value),
   }
-  if (options)
+  const select = { field, value, set }
+
+  if (field === 'workspace')
     return (
-      <select {...props}>
-        <option value="">请选择</option>
-        {options.map((x) => (
-          <option key={x} value={x}>
-            {data.workspaces.find((w) => w.id === x)?.path ?? names[x] ?? x}
-          </option>
+      <Select
+        {...select}
+        empty="请选择工作区"
+        options={data.workspaces.map((w) => ({
+          id: w.id,
+          label: w.title ? w.title + ' · ' + w.path : w.path,
+        }))}
+      />
+    )
+  if (field === 'agentPreset')
+    return <Select {...select} options={data.presets} />
+  if (field === 'provider' || field === 'judgeProvider')
+    return <Select {...select} options={data.providers} />
+  if (field === 'model' || field === 'judgeModel') {
+    const provider =
+      field === 'judgeModel' ? effective.judgeProvider : effective.provider
+    return (
+      <ModelSelect
+        {...select}
+        cache={data.catalog}
+        provider={data.providers.some((p) => p.id === provider) ? provider : ''}
+      />
+    )
+  }
+  if (durations.includes(field))
+    return <Duration {...select} label={labels[field]} />
+  if (field === 'probability')
+    return (
+      <div className="ex-inline">
+        <input
+          {...props}
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          value={Number((value * 100).toPrecision(12))}
+          onChange={(e) => set(Number(e.target.value) / 100)}
+        />
+        <span>%</span>
+      </div>
+    )
+  if (field === 'zone')
+    return (
+      <Select
+        {...select}
+        options={
+          value && !zones.some((o) => o.id === value)
+            ? [{ id: value }, ...zones]
+            : zones
+        }
+      />
+    )
+  if (field === 'tools')
+    return (
+      <div className="ex-tools" role="group" aria-label={labels.tools}>
+        {[...new Set([...data.safeTools, ...value])].map((tool) => (
+          <label key={tool}>
+            <input
+              type="checkbox"
+              checked={value.includes(tool)}
+              onChange={(e) =>
+                set(
+                  e.target.checked
+                    ? [...value, tool]
+                    : value.filter((t) => t !== tool),
+                )
+              }
+            />
+            <span>
+              {toolNames[tool]?.[0] ?? tool}
+              <small>{toolNames[tool]?.[1] ?? '该工具已不可用'}</small>
+              <code>{tool}</code>
+            </span>
+          </label>
         ))}
-      </select>
+      </div>
+    )
+  if (choices[field])
+    return (
+      <Select
+        {...select}
+        options={choices[field].map((id) => ({ id, label: names[id] }))}
+      />
     )
   if (typeof value === 'boolean')
     return (
@@ -169,22 +318,51 @@ function Field({ field, value, set, data }) {
   return (
     <input
       {...props}
-      list={
-        field.toLowerCase().includes('provider') ? 'exim-providers' : undefined
-      }
       type={['start', 'end'].includes(field) ? 'time' : 'text'}
     />
   )
 }
-function Settings({ data, s, run, retention = false }) {
-  const initial = retention ? data.retention : s ? s.overrides : data.global
+const sections = [
+  '会话配置',
+  '上下文策略',
+  '发言策略',
+  '任务与成员',
+  '高级设置',
+]
+function Settings({ data, s, bot, run, retention = false }) {
+  const initial = retention
+    ? data.retention
+    : s
+      ? s.overrides
+      : bot
+        ? (data.bots[bot] ?? {})
+        : data.global
+  const [section, selectSection] = useState(sections[0])
   const [draft, set] = useState(null)
   const values = draft ?? initial
-  const inherited = { ...data.defaults, ...(s && data.global) }
-  const sections = retention
-    ? { '官方 IM 消息库': Object.keys(initial) }
-    : groups
+  const parentBot = s ? data.bots?.[botOf(s.key)] : undefined
+  const inherited = {
+    ...data.defaults,
+    ...((s || bot) && data.global),
+    ...parentBot,
+  }
+  const effective = { ...inherited, ...values }
+  const [problem, notifyError] = useState('')
+  const [custom, chooseCustom] = useState(null)
+  const separate = custom ?? !!(effective.judgeProvider || effective.judgeModel)
+  const session = s?.active?.composition ?? effective
+  const scoped = !!(s || bot)
+  function update(patch) {
+    set({ ...values, ...patch })
+  }
+  function reset(keys) {
+    const next = { ...values }
+    for (const k of keys) delete next[k]
+    if (keys.includes('judgeProvider')) chooseCustom(null)
+    set(next)
+  }
   async function save() {
+    notifyError('')
     if (
       retention &&
       !confirm(
@@ -199,94 +377,290 @@ function Settings({ data, s, run, retention = false }) {
       ]),
     )
     if (
+      !retention &&
+      separate &&
+      (!effective.judgeProvider || !effective.judgeModel)
+    ) {
+      notifyError('请在高级设置中选择判断提供商和模型。')
+      return
+    }
+    if (
       await run({
-        action: retention ? 'retention' : 'settings',
-        key: s?.key,
+        action: retention ? 'retention' : bot ? 'botSettings' : 'settings',
+        key: bot ?? s?.key,
         values: cleaned,
       })
-    )
+    ) {
       set(null)
+      chooseCustom(null)
+    }
   }
-  function renderField(k) {
-    const own = Object.hasOwn(values, k)
+  function row(keys, title, control, hint, wide = false) {
+    const own = keys.some((k) => Object.hasOwn(values, k))
+    const source = retention
+      ? '整个 IM 服务'
+      : own
+        ? s
+          ? '聊天覆盖'
+          : bot
+            ? '机器人覆盖'
+            : '全局设置'
+        : keys.some((k) => Object.hasOwn(parentBot ?? {}, k))
+          ? '继承机器人'
+          : keys[0] === 'admins'
+            ? '未授权'
+            : scoped
+              ? '继承全局'
+              : '内置默认'
     return (
-      <div className="ex-row" key={k}>
-        <div className="ex-label">{labels[k]}</div>
-        <Field
-          field={k}
-          data={data}
-          value={values[k] ?? inherited[k]}
-          set={(v) => set({ ...values, [k]: v })}
-        />
+      <div className={'ex-row' + (wide ? ' ex-wide' : '')} key={keys[0]}>
+        <div className="ex-label">{title}</div>
         <small className="ex-source">
-          {retention
-            ? '服务级'
-            : own
-              ? s
-                ? '主体覆盖'
-                : '全局设置'
-              : s
-                ? '继承全局'
-                : '内置默认'}{' '}
-          ·{' '}
-          {k === 'auto'
-            ? '下次发现时'
-            : creation.includes(k)
-              ? '新建时'
-              : '保存后'}
+          {source}
           {own && !retention && (
-            <button
-              onClick={() => {
-                const next = { ...values }
-                delete next[k]
-                set(next)
-              }}
-            >
-              {s ? '恢复继承' : '恢复默认'}
+            <button onClick={() => reset(keys)}>
+              {scoped ? '恢复继承' : '恢复默认'}
             </button>
           )}
         </small>
+        {control}
+        {hint && <small>{hint}</small>}
       </div>
+    )
+  }
+  function field(k) {
+    return row(
+      [k],
+      labels[k],
+      <Field
+        field={k}
+        effective={effective}
+        data={data}
+        value={effective[k]}
+        set={(v) => update({ [k]: v })}
+      />,
+      hints[k],
+      k === 'tools' || k.endsWith('Prompt'),
+    )
+  }
+  function more(title, keys) {
+    return (
+      <details className="ex-wide">
+        <summary>{title}</summary>
+        <div className="ex-grid">{keys.map(field)}</div>
+      </details>
     )
   }
   const content = (
     <section className="ex-settings">
-      {Object.entries(sections).map(([title, keys]) => (
-        <details key={title} open={retention || undefined}>
-          <summary>{title}</summary>
+      {retention ? (
+        <>
+          <p>
+            消息留存对整个官方 IM
+            服务生效，包括所有聊天和发送回执。缩短期限或降低上限可能清理已有记录。
+          </p>
           <div className="ex-grid">
-            {keys.filter((k) => !k.endsWith('Prompt')).map(renderField)}
-            {keys.some((k) => k.endsWith('Prompt')) && (
-              <details>
-                <summary>自定义提示词</summary>
-                {keys.filter((k) => k.endsWith('Prompt')).map(renderField)}
-              </details>
-            )}
+            {field('retentionMs')}
+            {field('maxRecords')}
           </div>
+        </>
+      ) : (
+        <>
+          <div className="ex-sections" role="group" aria-label="配置分类">
+            {sections.map((name) => (
+              <button
+                key={name}
+                aria-pressed={section === name}
+                onClick={() => selectSection(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {section === '会话配置' && (
+            <>
+              <div className="ex-grid">
+                <div className="ex-wide ex-auto">{field('auto')}</div>
+                <p className="ex-heading">
+                  新建会话时使用 · 已绑定会话保留创建时的配置
+                </p>
+                {creation.map(field)}
+              </div>
+            </>
+          )}
+          {section === '上下文策略' && (
+            <>
+              <div className="ex-grid">
+                {field('limit')}
+                {field('filter')}
+                {effective.filter && field('filterMin')}
+                {more('高级选项', [
+                  'budget',
+                  ...(effective.filter ? ['filterPrompt'] : []),
+                ])}
+              </div>
+            </>
+          )}
+          {section === '发言策略' && (
+            <>
+              <div className="ex-grid">
+                {field('join')}
+                {field('open')}
+                {(effective.join || effective.open) && (
+                  <>
+                    <p className="ex-heading">
+                      主动发言时段 · 用户 @、指令反馈和任务结果全天有效
+                    </p>
+                    {row(
+                      ['start', 'end'],
+                      '允许发言的时间',
+                      <Hours
+                        start={effective.start}
+                        end={effective.end}
+                        set={update}
+                      />,
+                    )}
+                    {field('zone')}
+                    {field('activeSeconds')}
+                    {effective.join && field('batch')}
+                  </>
+                )}
+                {effective.join && (
+                  <>{more('接话高级选项', ['joinMin', 'joinPrompt'])}</>
+                )}
+                {effective.open && (
+                  <>
+                    <p className="ex-heading">开题条件与选题</p>
+                    {field('idleSeconds')}
+                    {field('cooldownSeconds')}
+                    {field('method')}
+                    {effective.method === 'random' && field('probability')}
+                    {field('topicMode')}
+                    {effective.topicMode !== 'free' && field('topics')}
+                    {effective.method === 'model' &&
+                      more('开题提示词', ['openPrompt'])}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          {section === '任务与成员' && (
+            <>
+              <div className="ex-grid">
+                {field('workTools')}
+                {scoped ? (
+                  field('admins')
+                ) : (
+                  <p>
+                    请在机器人或聊天中授权指令成员，避免不同平台共用成员 ID。
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+          {section === '高级设置' && (
+            <>
+              <div className="ex-grid">
+                {row(
+                  ['judgeProvider', 'judgeModel'],
+                  '判断模型',
+                  <>
+                    <select
+                      aria-label="判断模型来源"
+                      value={separate ? 'custom' : 'session'}
+                      onChange={(e) => {
+                        const enabled = e.target.value === 'custom'
+                        chooseCustom(enabled)
+                        update({
+                          judgeProvider: enabled ? session.provider : '',
+                          judgeModel: enabled ? session.model : '',
+                        })
+                      }}
+                    >
+                      <option value="session">沿用会话模型</option>
+                      <option value="custom">指定模型</option>
+                    </select>
+                    {!separate && (
+                      <small>
+                        {s?.active ? '当前会话' : '新会话'} ·{' '}
+                        {session.provider || '未选择提供商'} /{' '}
+                        {session.model || '未选择模型'}
+                      </small>
+                    )}
+                  </>,
+                  '用于上下文筛选、接话、开题和历史摘要。',
+                )}
+                {separate && (
+                  <>
+                    {['judgeProvider', 'judgeModel'].map((k) => (
+                      <div className="ex-row" key={k}>
+                        <div>{labels[k]}</div>
+                        <small>随判断模型一起保存</small>
+                        <Field
+                          field={k}
+                          effective={effective}
+                          data={data}
+                          value={effective[k]}
+                          set={(v) =>
+                            update({
+                              judgeProvider: effective.judgeProvider,
+                              judgeModel: effective.judgeModel,
+                              [k]: v,
+                            })
+                          }
+                        />
+                      </div>
+                    ))}
+                  </>
+                )}
+                <p className="ex-heading">绑定历史</p>
+                {field('summary')}
+                {effective.summary && field('summaryMin')}
+                {more('摘要提示词（手动生成也使用）', ['summaryPrompt'])}
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {!retention && !scoped && (
+        <details hidden={section !== '高级设置'} className="ex-retention">
+          <summary>消息留存 · 整个 IM 服务</summary>
+          <Settings data={data} run={run} retention />
         </details>
-      ))}
+      )}
+      {problem && <p role="alert">{problem}</p>}
       {draft && (
         <div className="ex-save">
           <span>有未保存的修改</span>
           <button className="primary" onClick={save}>
-            保存设置
+            {retention ? '保存留存设置' : '保存策略'}
           </button>{' '}
-          <button onClick={() => set(null)}>放弃修改</button>
+          <button
+            onClick={() => {
+              set(null)
+              chooseCustom(null)
+              notifyError('')
+            }}
+          >
+            放弃修改
+          </button>
         </div>
       )}
     </section>
   )
-  if (!s) return content
+  if (!s && !bot) return content
   return (
     <details>
       <summary>
-        聊天配置
+        {bot ? '机器人策略' : '聊天配置'}
         <small>
           {draft
             ? '未保存'
             : Object.keys(initial).length
               ? Object.keys(initial).length + ' 项覆盖'
-              : '继承全局'}
+              : parentBot && Object.keys(parentBot).length
+                ? '继承机器人'
+                : '继承全局'}
         </small>
       </summary>
       {content}
@@ -323,9 +697,15 @@ function History({ row, send }) {
     </section>
   )
 }
-const pages = ['聊天主体', '全局默认配置', '消息留存']
+const pages = ['聊天管理', '机器人配置', '全局默认配置']
 function status(s) {
-  return !s.active ? '待激活' : s.task?.work ? '工作中' : '聊天'
+  return s.paused
+    ? '已暂停'
+    : !s.active
+      ? '待激活'
+      : s.task?.work
+        ? '工作中'
+        : '聊天'
 }
 function Panel({ open }) {
   const [page, navigate] = useState(pages[0])
@@ -334,6 +714,7 @@ function Panel({ open }) {
 
   const [data, set] = useState(null),
     [error, warn] = useState(''),
+    [notice, notify] = useState(''),
     [readError, reportRead] = useState(''),
     [busy, lock] = useState(false)
   // A write supersedes any in-flight snapshot. Polling resumes after it settles.
@@ -344,6 +725,7 @@ function Panel({ open }) {
     pending.current = request
     if (body) {
       lock(true)
+      notify('')
       warn('')
     }
     try {
@@ -360,6 +742,15 @@ function Panel({ open }) {
       const value = await response.json()
       if (!response.ok) throw Error(value.error || '请求失败')
       if (pending.current !== request) return false
+      if (body?.action === 'credentials')
+        notify('凭据已保存。请在对应平台确认连接。')
+      if (body?.action === 'toggle') notify('机器人启停设置已应用。')
+      if (value.reload) {
+        notify('接入规则已保存。')
+        pending.current = null
+        await run()
+        return true
+      }
       reportRead('')
       set(value)
       return true
@@ -379,6 +770,10 @@ function Panel({ open }) {
     const timer = setInterval(() => run(), 5000)
     return () => clearInterval(timer)
   }, [])
+  const [revision, refreshCatalog] = useState(0)
+  const providerKey = JSON.stringify(data?.options?.providers)
+  const catalog = useMemo(() => new Map(), [revision, providerKey])
+  const formData = data && { ...data, ...data.options, catalog }
   const subjects = data?.subjects ?? []
   const matches = (s) =>
     (filter === '全部' || status(s) === filter) &&
@@ -389,7 +784,13 @@ function Panel({ open }) {
       <div className="ex-body">
         <header>
           <h1>群聊机器人</h1>
-          <button disabled={busy} onClick={() => run()}>
+          <button
+            disabled={busy}
+            onClick={() => {
+              refreshCatalog((n) => n + 1)
+              run()
+            }}
+          >
             刷新
           </button>
         </header>
@@ -398,50 +799,49 @@ function Panel({ open }) {
             <button
               key={name}
               aria-pressed={page === name}
-              onClick={() => navigate(name)}
+              onClick={() => {
+                notify('')
+                navigate(name)
+              }}
             >
               {name}
             </button>
           ))}
         </nav>
+        {notice && <p role="status">{notice}</p>}
         {readError && <p role="alert">{readError}</p>}
         {!data && !readError && <p role="status">正在读取配置…</p>}
         {error && <p role="alert">{error}</p>}
         {data && (
           <fieldset disabled={busy}>
-            <datalist id="exim-providers">
-              {data.providers.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </datalist>
             <div hidden={page !== pages[1]}>
-              <p>各聊天默认继承以下设置。已有会话保留创建时的参数。</p>
-              <Settings data={data} run={run} />
+              <Accounts data={formData} run={run} Settings={Settings} />
             </div>
             <div hidden={page !== pages[2]}>
               <p>
-                这些限制适用于整个官方 IM
-                服务，包括所有聊天和发送回执。缩短期限或降低上限可能清理已有记录。
+                机器人和聊天可单独覆盖以下设置。消息留存可在「高级设置」中调整。
               </p>
-              <Settings data={data} run={run} retention />
+              <Settings data={formData} run={run} />
             </div>
             <div hidden={page !== pages[0]}>
-              <div className="ex-toolbar">
+              <div className="ex-toolbar" hidden={!subjects.length}>
                 <div className="ex-filters" role="group" aria-label="聊天状态">
-                  {['全部', '待激活', '聊天', '工作中'].map((name) => (
-                    <button
-                      key={name}
-                      aria-pressed={filter === name}
-                      onClick={() => select(name)}
-                    >
-                      {name}{' '}
-                      <span>
-                        {name === '全部'
-                          ? subjects.length
-                          : subjects.filter((s) => status(s) === name).length}
-                      </span>
-                    </button>
-                  ))}
+                  {['全部', '待激活', '聊天', '工作中', '已暂停'].map(
+                    (name) => (
+                      <button
+                        key={name}
+                        aria-pressed={filter === name}
+                        onClick={() => select(name)}
+                      >
+                        {name}{' '}
+                        <span>
+                          {name === '全部'
+                            ? subjects.length
+                            : subjects.filter((s) => status(s) === name).length}
+                        </span>
+                      </button>
+                    ),
+                  )}
                 </div>
                 <input
                   type="search"
@@ -453,11 +853,14 @@ function Panel({ open }) {
               </div>
               {!subjects.length ? (
                 <div className="ex-empty">
-                  <strong>暂无聊天主体</strong>
-                  <p>
-                    官方 IM
-                    接纳首条消息后，聊天会出现在这里。可先设置全局默认配置。
-                  </p>
+                  <strong>暂无聊天</strong>
+                  <p>官方 IM 接纳首条消息后，聊天会出现在这里。</p>
+                  <button
+                    className="primary"
+                    onClick={() => navigate(pages[1])}
+                  >
+                    配置机器人
+                  </button>
                 </div>
               ) : (
                 !subjects.some(matches) && (
@@ -474,113 +877,150 @@ function Panel({ open }) {
                   </div>
                 )
               )}
-              {subjects.map((s) => {
-                const send = (body) => run({ ...body, key: s.key })
-                return (
-                  <details key={s.key} hidden={!matches(s)} className="ex-card">
-                    <summary>
-                      <strong>{s.key}</strong>
-                      <span className="ex-state" data-state={status(s)}>
-                        {status(s)}
-                      </span>
-                      {s.queue.length > 0 && (
-                        <small>排队 {s.queue.length}</small>
-                      )}
-                    </summary>
-                    {s.error && <p role="alert">{s.error}</p>}
-                    <div className="ex-session">
-                      <div>
-                        <strong>
-                          {s.active ? '当前会话' : '尚未绑定会话'}
-                        </strong>
-                        <small>
-                          {s.active
-                            ? [
-                                s.active.composition.model,
-                                s.active.writable ? '可回复' : '禁止回复',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')
-                            : '新建托管会话后，机器人将从下一条消息开始处理。'}
-                        </small>
-                      </div>
-                      {s.active ? (
-                        <button
-                          className="primary"
-                          onClick={() => open(s.active.id)}
-                        >
-                          打开会话 ↗
-                        </button>
-                      ) : (
-                        <button
-                          className="primary"
-                          onClick={() => send({ action: 'bind' })}
-                        >
-                          新建并激活
-                        </button>
-                      )}
-                    </div>
-                    {s.queue.length > 0 && (
-                      <details>
-                        <summary>排队请求 · {s.queue.length}</summary>
-                        {s.queue.map((q) => (
-                          <p key={q.id}>
-                            {q.sender} · /undo {q.id}
-                          </p>
-                        ))}
-                      </details>
-                    )}
-                    <Settings data={data} s={s} run={run} />
-                    <details>
+              <div className="ex-cards">
+                {subjects.map((s) => {
+                  const send = (body) => run({ ...body, key: s.key })
+                  return (
+                    <details
+                      key={s.key}
+                      hidden={!matches(s)}
+                      className="ex-card"
+                    >
                       <summary>
-                        {s.active ? '会话详情与换绑' : '绑定说明'}
+                        <strong>{s.key}</strong>
+                        <span className="ex-state" data-state={status(s)}>
+                          {status(s)}
+                        </span>
+                        {s.queue.length > 0 && (
+                          <small>排队 {s.queue.length}</small>
+                        )}
                       </summary>
-                      {s.active && (
-                        <dl>
-                          {Object.entries({
-                            '会话 ID': s.active.id,
-                            工作目录: s.active.composition.cwd,
-                            'Agent 预设': s.active.composition.agentPreset,
-                            模型提供商: s.active.composition.provider,
-                            授权工具:
-                              s.active.tools.join(' · ') || '未授权工具',
-                          }).map(([label, value]) => (
-                            <div key={label}>
-                              <dt>{label}</dt>
-                              <dd>{value || '—'}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                      <p>
-                        仅支持官方 IM 托管会话。普通 Web 会话无法直接绑定。
-                        {s.history.length > 0 &&
-                          '可在绑定历史中恢复本聊天的会话。'}
-                      </p>
-                      {s.active && (
-                        <div className="ex-actions">
-                          <button onClick={() => send({ action: 'bind' })}>
-                            新建并换绑
-                          </button>
-                          <button
-                            onClick={() => send({ action: 'bind', id: null })}
-                          >
-                            解除绑定
-                          </button>
+                      {s.error && <p role="alert">{s.error}</p>}
+                      <div className="ex-session">
+                        <div>
+                          <strong>
+                            {s.active ? '当前会话' : '尚未绑定会话'}
+                          </strong>
+                          <small>
+                            {s.active
+                              ? [
+                                  s.active.composition.model,
+                                  s.active.writable && s.canSend
+                                    ? '可发送消息'
+                                    : '禁止发送',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : s.paused
+                                ? '已暂停自动创建。手动绑定可立即恢复，取消暂停后按自动创建设置处理下一条消息。'
+                                : '绑定后从下一条消息开始处理。'}
+                          </small>
                         </div>
+                        {s.active ? (
+                          <button
+                            className="primary"
+                            onClick={() => open(s.active.id)}
+                          >
+                            打开会话 ↗
+                          </button>
+                        ) : (
+                          <button
+                            className="primary"
+                            disabled={!s.canSend}
+                            onClick={() => send({ action: 'bind' })}
+                          >
+                            新建并激活
+                          </button>
+                        )}
+                      </div>
+                      {!s.canSend && (
+                        <p role="alert">
+                          接入规则未允许发送消息。请在「机器人配置」中调整后再绑定。
+                        </p>
+                      )}
+                      {s.active && !s.active.writable && (
+                        <p role="alert">
+                          此旧会话保留只读权限。需要回复时，请新建并换绑。
+                        </p>
+                      )}
+                      {s.paused && (
+                        <button onClick={() => send({ action: 'resume' })}>
+                          取消暂停
+                        </button>
+                      )}
+                      {s.queue.length > 0 && (
+                        <details>
+                          <summary>排队请求 · {s.queue.length}</summary>
+                          {s.queue.map((q) => (
+                            <p key={q.id}>
+                              {q.sender} · /undo {q.id}
+                            </p>
+                          ))}
+                        </details>
+                      )}
+
+                      <details>
+                        <summary>
+                          {s.active ? '当前会话参数与换绑' : '绑定说明'}
+                        </summary>
+                        {s.active && (
+                          <dl>
+                            {Object.entries({
+                              '会话 ID': s.active.id,
+                              绑定时的工作区路径: s.active.composition.cwd,
+                              'Agent 预设': s.active.composition.agentPreset,
+                              模型提供商: s.active.composition.provider,
+                              会话模型: s.active.composition.model,
+                              授权工具:
+                                s.active.tools
+                                  .map((t) => toolNames[t]?.[0] ?? t)
+                                  .join(' · ') || '未授权工具',
+                            }).map(([label, value]) => (
+                              <div key={label}>
+                                <dt>{label}</dt>
+                                <dd>{value || '—'}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )}
+                        <p>
+                          仅支持官方 IM 托管会话。普通 Web 会话无法直接绑定。
+                          {s.history.length > 0 &&
+                            '可在绑定历史中恢复本聊天的会话。'}
+                        </p>
+                        {s.active && (
+                          <div className="ex-actions">
+                            <button onClick={() => send({ action: 'bind' })}>
+                              新建并换绑
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    '解除后暂停自动创建。原会话会保留在绑定历史中。继续？',
+                                  )
+                                )
+                                  send({ action: 'bind', id: null })
+                              }}
+                            >
+                              解除绑定并暂停
+                            </button>
+                          </div>
+                        )}
+                      </details>
+                      <Settings data={formData} s={s} run={run} />
+                      {s.history.length > 0 && (
+                        <details>
+                          <summary>绑定历史 · {s.history.length}</summary>
+                          {s.history.toReversed().map((row) => (
+                            <History key={row.entry} row={row} send={send} />
+                          ))}
+                        </details>
                       )}
                     </details>
-                    {s.history.length > 0 && (
-                      <details>
-                        <summary>绑定历史 · {s.history.length}</summary>
-                        {s.history.toReversed().map((row) => (
-                          <History key={row.entry} row={row} send={send} />
-                        ))}
-                      </details>
-                    )}
-                  </details>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
           </fieldset>
         )}

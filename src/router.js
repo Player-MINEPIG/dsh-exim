@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { defaults, allowed, background } from './settings.js'
+import { defaults, allowed, background, botOf, routes } from './settings.js'
 
 function notice(title, ...lines) {
   return ['【' + title + '】', ...lines].join('\n')
@@ -63,7 +63,17 @@ export class Router {
     return job
   }
   config(s) {
-    return { ...defaults, ...this.state.global, ...s?.overrides }
+    return {
+      ...defaults,
+      ...this.state.global,
+      ...this.state.bots?.[botOf(s?.key)],
+      ...s?.overrides,
+    }
+  }
+  decisionConfig(s, composition = s.active?.composition) {
+    const c = this.config(s)
+    const { provider, model } = routes(c, composition).judge
+    return { ...c, judgeProvider: provider, judgeModel: model }
   }
   discover(m) {
     return (this.state.subjects[m.chat.key] ??= {
@@ -110,6 +120,7 @@ export class Router {
           entry: randomUUID(),
         })
       s.active = next
+      s.paused = id === null
       s.unavailable = false
       delete s.error
       s.pending = []
@@ -128,7 +139,11 @@ export class Router {
     const prior = row.summary
     const transcript = await this.io.transcript(row)
     if (automatic && transcript.length < this.config(s).summaryMin) return
-    const result = await this.io.judge(this.config(s), 'summary', transcript)
+    const result = await this.io.judge(
+      this.decisionConfig(s, row.composition),
+      'summary',
+      transcript,
+    )
     if (row.summary === prior) {
       row.summary = result
       this.save()
@@ -140,11 +155,14 @@ export class Router {
     return this.serial(m.chat.key, async () => {
       const s = this.discover(m)
       if (m.seq <= s.seen) return
-      if (!s.active && this.config(s).auto) {
+      if (!s.active && !s.paused && this.config(s).auto) {
         try {
           await this.bind(s, undefined, true)
         } catch {
-          s.error = '自动激活失败，请检查工作区、模型、预设和权限'
+          s.error =
+            this.io.writable?.(s.key) === false
+              ? '接入规则禁止发送消息，请先修改机器人配置'
+              : '自动创建失败，请检查工作区、模型、预设和权限'
         }
       }
       if (s.active && !s.unavailable) await this.route(s, m)
@@ -255,7 +273,7 @@ export class Router {
         s.pending.splice(0, expired)
         s.checked = Math.max(0, s.checked - expired)
       }
-      if (!s.task && s.pending.length - s.checked >= c.batch)
+      if (c.join && !s.task && s.pending.length - s.checked >= c.batch)
         this.check(s, this.now() - s.lastCheck >= c.activeSeconds * 1000)
     }
   }
@@ -267,11 +285,15 @@ export class Router {
     let context = background(this.messages(s), m, c)
     if (c.filter && context.length >= c.filterMin) {
       try {
-        const selection = await this.io.judge(c, 'filter', {
-          context,
-          trigger: m?.text,
-          topic,
-        })
+        const selection = await this.io.judge(
+          this.decisionConfig(s),
+          'filter',
+          {
+            context,
+            trigger: m?.text,
+            topic,
+          },
+        )
         context = context.filter((x) => selection.seq.includes(x.seq))
       } catch {
         context = []
@@ -337,14 +359,17 @@ export class Router {
     const due =
       this.now() - s.lastCheck >=
       1000 * (fresh ? c.activeSeconds : c.idleSeconds)
-    if (due || s.pending.length - s.checked >= c.batch) this.check(s, due)
+    if (due || (c.join && s.pending.length - s.checked >= c.batch))
+      this.check(s, due)
   }
   check(s, timed) {
     const c = this.config(s),
       now = this.now()
     if (
+      (!c.join && !c.open) ||
       this.decisions.has(s.key) ||
       !s.active.writable ||
+      this.io.writable?.(s.key) === false ||
       !allowed(c, now) ||
       this.io.busy(s.active.id) ||
       s.queue.length
@@ -392,7 +417,11 @@ export class Router {
   }
   async decide(s, c, now, timed, messages, context) {
     if (c.join && context.length >= c.joinMin) {
-      const result = await this.io.judge(c, 'join', context)
+      const result = await this.io.judge(
+        this.decisionConfig(s),
+        'join',
+        context,
+      )
       const m = messages.find((x) => x.seq === result.seq)
       if (result.join === true) {
         if (m && context.some((x) => x.seq === m.seq)) return { message: m }
@@ -412,7 +441,7 @@ export class Router {
       if (Math.random() >= c.probability) return
       topic = topics[Math.floor(Math.random() * topics.length)]
     } else {
-      const result = await this.io.judge(c, 'open', {
+      const result = await this.io.judge(this.decisionConfig(s), 'open', {
         context,
         topics,
         mode: c.topicMode,

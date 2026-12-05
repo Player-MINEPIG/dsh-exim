@@ -11,22 +11,25 @@ The first version focuses on group bots for QQ and Feishu. The independent dsh-e
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
 
 1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
-2. The first version binds only sessions hosted by the official IM service. Users can select an eligible existing hosted session. Explain in the UI that ordinary Web sessions cannot be bound directly. For both manual and automatic creation, resolve the workspace and permissions from global defaults and subject overrides before creating and binding a separate hosted session. Attach the hosted session to the selected workspace so users can open it from the Web sidebar.
+2. The first version binds only sessions hosted by the official IM service. Users can select an eligible existing hosted session. Explain in the UI that ordinary Web sessions cannot be bound directly. For both manual and automatic creation, resolve the workspace and permissions from global defaults, bot settings and subject overrides before creating and binding a separate hosted session. Attach the hosted session to the selected workspace so users can open it from the Web sidebar.
 3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
 
 While pending, register the subject only. Skip evaluation, injection, wake-up and replies for the discovery message and subsequent pending messages. Prevent fallback to the official shared session. Start processing new messages upon activation and exclude pending messages from automatic history selection. Official storage still follows its retention rules, and explicit queries follow soft filtering.
 
-## Global defaults and subject overrides
+## Global defaults, bot settings and subject overrides
 
-Global defaults cover hosted-session creation, the decision model, context rules and participation rules. Each subject may override individual fields and inherits the remaining values. The GUI shows each effective value, its source and when it takes effect. Users can clear overrides to restore inheritance.
+Global defaults cover hosted-session creation, the decision model, context rules and participation rules. Resolve each field in order from subject override, bot override, global setting and built-in default. Identify bots by platform and application ID. The GUI shows each effective value, its source and when it takes effect. Users can clear overrides to restore inheritance.
 
 | Configuration | When changes take effect |
 |---|---|
-| Hosted-session creation settings | Resolve these when creating a session. Changes to defaults or subject overrides apply only to future sessions. Existing sessions retain their creation settings. |
-| Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. A subject override takes precedence until cleared, at which point the current global value applies immediately. |
+| Hosted-session creation settings | Resolve these when creating a session. Changes at any level apply only to future sessions. Existing sessions retain their creation settings. |
+| Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. Clearing an override immediately restores the effective parent value. |
 
-- Hosted-session settings include workspace, working directory, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
-- Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
+- New sessions select workspace, Agent preset, provider, model and tools. Official admission rules govern replies, command acknowledgments and proactive messages. Creating a binding requires send permission. Tools control explicit queries. Context policy controls automatic background.
+- All four decisions share a model. Follow the bound session by default, using the historical session for its summary, or select a provider and model together. Each task has its own conditions and prompt.
+- Automatic creation and binding applies to unbound, unpaused chats. Manual unbinding pauses the chat until manual binding or resumption. Resumption applies the effective policy to subsequent messages.
+- Grant command access per bot or chat. Migration preserves global grants for existing inheriting chats. Former read-only settings disable automatic creation. Existing read-only bindings stay restricted. Legacy IM query restrictions become tool restrictions.
+- Separate chat management, bot configuration and global defaults. Distinguish current bindings from new-session settings and reveal relevant controls by task. Inherit both time endpoints together and offer all-day operation. Show duration units and percentages. Save service-wide retention separately under global advanced settings.
 
 ## Binding history and retrieval
 
@@ -55,7 +58,7 @@ In chat mode, evaluate whether to participate when enough new messages accumulat
 
 Messages reviewed during a silent check remain eligible as new background. Advance the chat context position only after successful delivery to the main Agent.
 
-The following participation settings have global defaults with per-subject overrides.
+The following participation settings have global defaults with per-bot and per-subject overrides.
 
 | Setting | Default |
 |---|---|
@@ -74,7 +77,7 @@ After deciding to start a topic, apply the subject’s selection mode.
 
 #### Hours for proactive messages
 
-By default, proactive messages are allowed daily from 08:00 inclusive to 23:00 exclusive in the deployment environment’s local time zone. Users can customize the global hours and time zone in the GUI and override either setting per subject. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
+By default, proactive messages are allowed daily from 08:00 inclusive to 23:00 exclusive in the deployment environment’s local time zone. Users can customize the global hours and time zone in the GUI and override either setting per bot or subject. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
 
 Recheck the window immediately before sending a proactive message, including when generation runs past closing time or queued events resume after work. Pause proactive messages outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
 
@@ -110,6 +113,12 @@ The first version has two group membership categories. Official IM admission rul
 Both groups can use the self-service command to withdraw their own pending requests. Command access does not confer requester status. Ordinary mentions from other members still queue during work. A requester steering a task by mention must also satisfy the permission check for any restricted command.
 
 ## Management interface
+
+Even before a chat appears, the bot settings page lets owners configure application IDs, secrets and enablement for the official QQ and Feishu adapters. Owners can manage admitted chats, senders, message scope and reply access, and set models, permissions and participation policies per bot. Never display saved secrets. Enablement indicates configuration only and does not verify platform connectivity.
+
+Use the host registry for workspaces, usable agent presets, providers and models. Filter session and decision models by their respective effective providers. Validate affected inherited selections on save. Show the path in the workspace selector. Use its root as the working directory for new sessions without a separate directory field. Offer the plugin’s allowed tools and verify actual access when creating a session.
+
+Lay out chat cards, settings groups and short fields in multiple columns when the panel is wide and one column when narrow. Leave space between dropdown arrows and the right edge.
 
 The management interface follows dsh-context, using DSH theme colors, compact status filters, and grouped settings. Space the top navigation items apart and use consistent corner radii and padding for similar controls. Show chat status and the primary action first. Reveal settings, session details, and rebinding actions on demand.
 
