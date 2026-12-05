@@ -18,7 +18,12 @@ While pending, register the subject only. Skip evaluation, injection, wake-up an
 
 ## Global defaults and subject overrides
 
-Hosted sessions and the decision model have separate global defaults. Each subject may override individual fields and inherits the remaining values. The GUI shows each effective value and its source. Users can clear overrides to restore inheritance.
+Global defaults cover hosted-session creation, the decision model, context rules and participation rules. Each subject may override individual fields and inherits the remaining values. The GUI shows each effective value, its source and when it takes effect. Users can clear overrides to restore inheritance.
+
+| Configuration | When changes take effect |
+|---|---|
+| Hosted-session creation settings | Resolve these when creating a session. Changes to defaults or subject overrides apply only to future sessions. Existing sessions retain their creation settings. |
+| Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. A subject override takes precedence until cleared, at which point the current global value applies immediately. |
 
 - Hosted-session settings include workspace, working directory, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
 - Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
@@ -45,7 +50,6 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 ## Open decisions and verification
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Which changes to hosted-session defaults or overrides can apply to existing sessions.
 - Filter rules, context timing and budgets, and topic command permissions.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
