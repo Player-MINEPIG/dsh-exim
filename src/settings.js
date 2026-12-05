@@ -118,3 +118,7 @@ export function background(messages, trigger, settings) {
   }
   return result
 }
+
+export function botOf(key) {
+  return key?.includes('|') ? key.split('|', 1)[0] : ''
+}

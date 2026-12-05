@@ -1,3 +1,4 @@
+import { accounts, changeAccount } from './accounts.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Router } from './router.js'
@@ -110,6 +111,8 @@ export function apply(ctx, { storageDir }) {
     return {
       defaults,
       global: state.global,
+      bots: state.bots ?? {},
+      ...accounts(ctx),
       retention: { retentionMs, maxRecords },
       workspaces: ctx.workspaceRegistry
         .list()
@@ -129,7 +132,25 @@ export function apply(ctx, { storageDir }) {
       ),
     }
   }
-  async function change({ key, action, values, id, text }) {
+  async function change(body) {
+    const { key, action, values, id, text } = body
+    if (['credentials', 'toggle', 'rule'].includes(action)) {
+      if (
+        subjects().some(
+          (s) => s.task || s.queue.length || io.busy(s.active?.id),
+        )
+      )
+        throw Error('请等待任务和队列结束后再调整接入')
+      return changeAccount(ctx, body)
+    }
+    if (action === 'botSettings') {
+      if (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
+        throw Error('机器人标识无效')
+      state.bots ??= {}
+      state.bots[key] = validate(values)
+      save()
+      return
+    }
     if (action === 'retention') {
       const { retentionMs, maxRecords } = values
       if (
@@ -188,7 +209,10 @@ export function apply(ctx, { storageDir }) {
                   if (size > 131072) return send(413, { error: '请求过大' })
                   chunks.push(chunk)
                 }
-                await change(JSON.parse(Buffer.concat(chunks).toString()))
+                const body = JSON.parse(Buffer.concat(chunks).toString())
+                await change(body)
+                // Editing IM may remount this plugin. Read the new state on a fresh request.
+                if (body.action === 'rule') return send(200, { reload: true })
               } else if (req.method !== 'GET') return send(405, {})
               send(200, await view())
             } catch (error) {

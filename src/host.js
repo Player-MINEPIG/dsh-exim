@@ -16,8 +16,16 @@ export function host(ctx, state) {
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
   const busy = (id) => !!id && ctx.agents.get(id)?.status === 'running'
   const owned = (id) => sessions.of(id)?.owner === 'dsh-exim'
-  const sourceFor = (key) =>
-    im.config.sources.find((x) => x.id === im.chat(key)?.source)
+  const sourceFor = (key) => {
+    const chat = im.chat(key)
+    if (!chat) return
+    return im.config.sources.find(
+      (x) =>
+        x.id === chat.source &&
+        (x.bot === '*' || x.bot === chat.bot) &&
+        (!x.chats?.length || x.chats.includes(chat.ref.id)),
+    )
+  }
   // Web can resume the session before the IM host gets a chance to run its setup.
   function restrictRestored(agent) {
     const id = agent.session.id

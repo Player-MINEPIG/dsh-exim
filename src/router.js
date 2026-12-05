@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { defaults, allowed, background } from './settings.js'
+import { defaults, allowed, background, botOf } from './settings.js'
 
 function notice(title, ...lines) {
   return ['【' + title + '】', ...lines].join('\n')
@@ -63,7 +63,12 @@ export class Router {
     return job
   }
   config(s) {
-    return { ...defaults, ...this.state.global, ...s?.overrides }
+    return {
+      ...defaults,
+      ...this.state.global,
+      ...this.state.bots?.[botOf(s?.key)],
+      ...s?.overrides,
+    }
   }
   discover(m) {
     return (this.state.subjects[m.chat.key] ??= {

@@ -11,6 +11,14 @@
 5. Clear individual overrides to inherit again. Creation settings stay with the session. Blank decision routes inherit the configured provider and model. Enter platform sender IDs for command access, one per line. Joining and opening topics default off. Equal start and end times allow the full day. Preserve the example JSON fields in decision prompts. Summaries use the last 32,000 characters of user and assistant text during the binding. Chat context defaults to 20 messages and 12,000 text characters.
 6. Official retention applies service-wide. The plugin reapplies saved values on load. Lower limits may prune history. `DSH_HOME/dsh-exim/state.json` holds indexes, summaries, policy and outstanding requests. Withdrawal or dispatch removes the queued copy. Back up and restore the official stores and sessions together with this state. Use one instance per state directory.
 
+## Bot settings
+
+Open 群聊机器人 → 机器人配置 and expand an official adapter. This works before the first message. The page manages existing adapter rows in the current profile and uses the DSH plugin manager for enablement. Stop any other receiver for the account before enabling it.
+
+- Leave the secret blank to retain its existing value or environment reference. New credentials entered here are stored in plain text in the profile’s `cordis.patch.yml`. Use a trusted connection and protect the file and backups. Changing the application ID leaves rules and policies with the original account.
+- New rules go first. Official IM uses the first match. Enter platform chat and sender IDs one per line, or explicitly select unrestricted access. Removing a rule may allow later rules to match. Wait for tasks and queues to finish before changing admission. Saving rules reloads official IM.
+- Set models, permissions and participation under 机器人策略. Subject overrides take precedence over bot settings, global settings and built-in defaults, in that order. Clear an override to inherit again. Creation parameters affect new sessions only.
+
 ## In the group
 
 Mention the bot first. QQ and Feishu share multiline text and native reply references. Send `/help` for commands available to the sender. Everyone can withdraw their own queued request with `/undo ID`. Authorized members can also use `/status`, `/stop`, `/work task`, `/topics`, `/topics movies|music` and `/topics -`. The plugin intercepts unknown and built-in official commands.

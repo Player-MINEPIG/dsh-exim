@@ -19,6 +19,9 @@ const env = {
   HOME: process.env.HOME,
   DSH_HOME: home,
   EXIM_PORT: String(port),
+  TEST_QQ_ID: '123',
+  TEST_BOT: '*',
+  TEST_QQ_SECRET: 'fixture',
   EXIM_HOST_PACKAGES: process.env.EXIM_HOST_PACKAGES,
 }
 execFileSync('dsh', ['check', '--from-default-profile', 'web', '--help'], {
@@ -48,15 +51,15 @@ fs.writeFileSync(
 - id: im-qq
   disabled: false
   config:
-    appId: '123'
-    secret: fixture
+    appId: !!js process.env.TEST_QQ_ID
+    secret: !!js process.env.TEST_QQ_SECRET
     transport: none
     baseUrl: http://127.0.0.1:${port}/
     tokenUrl: http://127.0.0.1:${port}/token
 - id: im
   config:
     sources:
-      - {id: test, bot: '*', writable: true, store: all}
+      - {id: test, bot: !!js process.env.TEST_BOT, writable: true, store: all}
 - insert:
     - {id: fixture, name: ./fixture.mjs}
 `,
@@ -123,6 +126,74 @@ const key = 'qq:123|group:test'
 const subject = async () => (await api()).subjects[0]
 try {
   await start()
+  const initial = await api()
+  assert.ok(
+    initial.adapters.some((a) => a.bot === 'qq:123'),
+    JSON.stringify(initial.adapters),
+  )
+  assert.ok(!JSON.stringify(initial.adapters).includes('fixture'))
+  await api({
+    action: 'credentials',
+    entry: 'im-feishu',
+    previousId: '',
+    appId: 'cli_test',
+    secret: 'private-test-secret',
+  })
+  assert.ok(!JSON.stringify(await api()).includes('private-test-secret'))
+  await api({
+    action: 'credentials',
+    entry: 'im-qq',
+    previousId: '123',
+    appId: '123',
+    secret: '',
+  })
+  const patch = fs.readFileSync(join(profile, 'cordis.patch.yml'), 'utf8')
+  assert.match(patch, /!!js process.env.TEST_QQ_ID/)
+  assert.match(patch, /!!js process.env.TEST_QQ_SECRET/)
+  await api({
+    action: 'botSettings',
+    key: 'qq:123',
+    values: { admins: ['admin'] },
+  })
+  await api({
+    action: 'toggle',
+    entry: 'im-qq',
+    previousId: '123',
+    enabled: false,
+  })
+  await api({
+    action: 'toggle',
+    entry: 'im-qq',
+    previousId: '123',
+    enabled: true,
+  })
+  await api({
+    action: 'rule',
+    previous: null,
+    rule: {
+      id: 'specific',
+      bot: 'qq:123',
+      chats: ['group:test'],
+      users: null,
+      writable: true,
+      store: 'all',
+    },
+  })
+  const rules = (await api()).rules
+  assert.equal(rules[0].id, 'specific')
+  assert.equal(rules[1].bot, '*')
+  assert.match(
+    fs.readFileSync(join(profile, 'cordis.patch.yml'), 'utf8'),
+    /!!js process.env.TEST_BOT/,
+  )
+  await api({
+    action: 'rule',
+    previous: rules[1],
+    rule: { ...rules[1], store: 'addressed' },
+  })
+  assert.equal((await api()).rules[1].store, 'addressed')
+  await api({ action: 'rule', previous: (await api()).rules[1], rule: null })
+  assert.equal((await api()).rules.length, 1)
   await inject('/status')
   await until(subject)
   assert.equal((await subject()).active, null)
@@ -134,7 +205,7 @@ try {
       workspace,
       provider: 'fixture',
       model: 'test',
-      admins: ['admin'],
+      admins: [],
     },
   })
   await api({ action: 'bind', key })
@@ -176,6 +247,8 @@ try {
   await verify()
   await stop()
   await start()
+  assert.deepEqual((await api()).bots['qq:123'].admins, ['admin'])
+  assert.equal((await api()).rules[0].id, 'specific')
   assert.equal((await subject()).history[0].summary, 'edited')
   assert.equal((await api()).retention.maxRecords, 9999)
   await verify()

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import css from './style.css'
-import { creation, choices } from './settings.js'
+import { Accounts } from './accounts.jsx'
+import { creation, choices, botOf } from './settings.js'
 
 export const inject = ['slots', 'uiWorkspace']
 export function apply(ctx) {
@@ -176,11 +177,22 @@ function Field({ field, value, set, data }) {
     />
   )
 }
-function Settings({ data, s, run, retention = false }) {
-  const initial = retention ? data.retention : s ? s.overrides : data.global
+function Settings({ data, s, bot, run, retention = false }) {
+  const initial = retention
+    ? data.retention
+    : s
+      ? s.overrides
+      : bot
+        ? (data.bots[bot] ?? {})
+        : data.global
   const [draft, set] = useState(null)
   const values = draft ?? initial
-  const inherited = { ...data.defaults, ...(s && data.global) }
+  const parentBot = s ? data.bots?.[botOf(s.key)] : undefined
+  const inherited = {
+    ...data.defaults,
+    ...((s || bot) && data.global),
+    ...parentBot,
+  }
   const sections = retention
     ? { '官方 IM 消息库': Object.keys(initial) }
     : groups
@@ -200,8 +212,8 @@ function Settings({ data, s, run, retention = false }) {
     )
     if (
       await run({
-        action: retention ? 'retention' : 'settings',
-        key: s?.key,
+        action: retention ? 'retention' : bot ? 'botSettings' : 'settings',
+        key: bot ?? s?.key,
         values: cleaned,
       })
     )
@@ -223,11 +235,15 @@ function Settings({ data, s, run, retention = false }) {
             ? '服务级'
             : own
               ? s
-                ? '主体覆盖'
-                : '全局设置'
-              : s
-                ? '继承全局'
-                : '内置默认'}{' '}
+                ? '聊天覆盖'
+                : bot
+                  ? '机器人覆盖'
+                  : '全局设置'
+              : Object.hasOwn(parentBot ?? {}, k)
+                ? '继承机器人'
+                : s || bot
+                  ? '继承全局'
+                  : '内置默认'}{' '}
           ·{' '}
           {k === 'auto'
             ? '下次发现时'
@@ -242,7 +258,7 @@ function Settings({ data, s, run, retention = false }) {
                 set(next)
               }}
             >
-              {s ? '恢复继承' : '恢复默认'}
+              {s || bot ? '恢复继承' : '恢复默认'}
             </button>
           )}
         </small>
@@ -259,7 +275,9 @@ function Settings({ data, s, run, retention = false }) {
             {keys.some((k) => k.endsWith('Prompt')) && (
               <details>
                 <summary>自定义提示词</summary>
-                {keys.filter((k) => k.endsWith('Prompt')).map(renderField)}
+                <div className="ex-grid">
+                  {keys.filter((k) => k.endsWith('Prompt')).map(renderField)}
+                </div>
               </details>
             )}
           </div>
@@ -276,17 +294,19 @@ function Settings({ data, s, run, retention = false }) {
       )}
     </section>
   )
-  if (!s) return content
+  if (!s && !bot) return content
   return (
     <details>
       <summary>
-        聊天配置
+        {bot ? '机器人策略' : '聊天配置'}
         <small>
           {draft
             ? '未保存'
             : Object.keys(initial).length
               ? Object.keys(initial).length + ' 项覆盖'
-              : '继承全局'}
+              : parentBot && Object.keys(parentBot).length
+                ? '继承机器人'
+                : '继承全局'}
         </small>
       </summary>
       {content}
@@ -323,7 +343,7 @@ function History({ row, send }) {
     </section>
   )
 }
-const pages = ['聊天主体', '全局默认配置', '消息留存']
+const pages = ['聊天主体', '机器人配置', '全局默认配置', '消息留存']
 function status(s) {
   return !s.active ? '待激活' : s.task?.work ? '工作中' : '聊天'
 }
@@ -334,6 +354,7 @@ function Panel({ open }) {
 
   const [data, set] = useState(null),
     [error, warn] = useState(''),
+    [notice, notify] = useState(''),
     [readError, reportRead] = useState(''),
     [busy, lock] = useState(false)
   // A write supersedes any in-flight snapshot. Polling resumes after it settles.
@@ -344,6 +365,7 @@ function Panel({ open }) {
     pending.current = request
     if (body) {
       lock(true)
+      notify('')
       warn('')
     }
     try {
@@ -360,6 +382,15 @@ function Panel({ open }) {
       const value = await response.json()
       if (!response.ok) throw Error(value.error || '请求失败')
       if (pending.current !== request) return false
+      if (body?.action === 'credentials')
+        notify('凭据已保存。请在对应平台确认连接。')
+      if (body?.action === 'toggle') notify('机器人启停设置已应用。')
+      if (value.reload) {
+        notify('接入规则已保存。')
+        pending.current = null
+        await run()
+        return true
+      }
       reportRead('')
       set(value)
       return true
@@ -398,12 +429,16 @@ function Panel({ open }) {
             <button
               key={name}
               aria-pressed={page === name}
-              onClick={() => navigate(name)}
+              onClick={() => {
+                notify('')
+                navigate(name)
+              }}
             >
               {name}
             </button>
           ))}
         </nav>
+        {notice && <p role="status">{notice}</p>}
         {readError && <p role="alert">{readError}</p>}
         {!data && !readError && <p role="status">正在读取配置…</p>}
         {error && <p role="alert">{error}</p>}
@@ -415,10 +450,15 @@ function Panel({ open }) {
               ))}
             </datalist>
             <div hidden={page !== pages[1]}>
-              <p>各聊天默认继承以下设置。已有会话保留创建时的参数。</p>
-              <Settings data={data} run={run} />
+              <Accounts data={data} run={run} Settings={Settings} />
             </div>
             <div hidden={page !== pages[2]}>
+              <p>
+                机器人和聊天未覆盖的字段继承以下设置。已有会话保留创建时的参数。
+              </p>
+              <Settings data={data} run={run} />
+            </div>
+            <div hidden={page !== pages[3]}>
               <p>
                 这些限制适用于整个官方 IM
                 服务，包括所有聊天和发送回执。缩短期限或降低上限可能清理已有记录。
@@ -426,7 +466,7 @@ function Panel({ open }) {
               <Settings data={data} run={run} retention />
             </div>
             <div hidden={page !== pages[0]}>
-              <div className="ex-toolbar">
+              <div className="ex-toolbar" hidden={!subjects.length}>
                 <div className="ex-filters" role="group" aria-label="聊天状态">
                   {['全部', '待激活', '聊天', '工作中'].map((name) => (
                     <button
@@ -454,10 +494,13 @@ function Panel({ open }) {
               {!subjects.length ? (
                 <div className="ex-empty">
                   <strong>暂无聊天主体</strong>
-                  <p>
-                    官方 IM
-                    接纳首条消息后，聊天会出现在这里。可先设置全局默认配置。
-                  </p>
+                  <p>官方 IM 接纳首条消息后，聊天会出现在这里。</p>
+                  <button
+                    className="primary"
+                    onClick={() => navigate(pages[1])}
+                  >
+                    配置机器人
+                  </button>
                 </div>
               ) : (
                 !subjects.some(matches) && (
@@ -474,113 +517,119 @@ function Panel({ open }) {
                   </div>
                 )
               )}
-              {subjects.map((s) => {
-                const send = (body) => run({ ...body, key: s.key })
-                return (
-                  <details key={s.key} hidden={!matches(s)} className="ex-card">
-                    <summary>
-                      <strong>{s.key}</strong>
-                      <span className="ex-state" data-state={status(s)}>
-                        {status(s)}
-                      </span>
-                      {s.queue.length > 0 && (
-                        <small>排队 {s.queue.length}</small>
-                      )}
-                    </summary>
-                    {s.error && <p role="alert">{s.error}</p>}
-                    <div className="ex-session">
-                      <div>
-                        <strong>
-                          {s.active ? '当前会话' : '尚未绑定会话'}
-                        </strong>
-                        <small>
-                          {s.active
-                            ? [
-                                s.active.composition.model,
-                                s.active.writable ? '可回复' : '禁止回复',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')
-                            : '新建托管会话后，机器人将从下一条消息开始处理。'}
-                        </small>
-                      </div>
-                      {s.active ? (
-                        <button
-                          className="primary"
-                          onClick={() => open(s.active.id)}
-                        >
-                          打开会话 ↗
-                        </button>
-                      ) : (
-                        <button
-                          className="primary"
-                          onClick={() => send({ action: 'bind' })}
-                        >
-                          新建并激活
-                        </button>
-                      )}
-                    </div>
-                    {s.queue.length > 0 && (
-                      <details>
-                        <summary>排队请求 · {s.queue.length}</summary>
-                        {s.queue.map((q) => (
-                          <p key={q.id}>
-                            {q.sender} · /undo {q.id}
-                          </p>
-                        ))}
-                      </details>
-                    )}
-                    <Settings data={data} s={s} run={run} />
-                    <details>
+              <div className="ex-cards">
+                {subjects.map((s) => {
+                  const send = (body) => run({ ...body, key: s.key })
+                  return (
+                    <details
+                      key={s.key}
+                      hidden={!matches(s)}
+                      className="ex-card"
+                    >
                       <summary>
-                        {s.active ? '会话详情与换绑' : '绑定说明'}
+                        <strong>{s.key}</strong>
+                        <span className="ex-state" data-state={status(s)}>
+                          {status(s)}
+                        </span>
+                        {s.queue.length > 0 && (
+                          <small>排队 {s.queue.length}</small>
+                        )}
                       </summary>
-                      {s.active && (
-                        <dl>
-                          {Object.entries({
-                            '会话 ID': s.active.id,
-                            工作目录: s.active.composition.cwd,
-                            'Agent 预设': s.active.composition.agentPreset,
-                            模型提供商: s.active.composition.provider,
-                            授权工具:
-                              s.active.tools.join(' · ') || '未授权工具',
-                          }).map(([label, value]) => (
-                            <div key={label}>
-                              <dt>{label}</dt>
-                              <dd>{value || '—'}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                      <p>
-                        仅支持官方 IM 托管会话。普通 Web 会话无法直接绑定。
-                        {s.history.length > 0 &&
-                          '可在绑定历史中恢复本聊天的会话。'}
-                      </p>
-                      {s.active && (
-                        <div className="ex-actions">
-                          <button onClick={() => send({ action: 'bind' })}>
-                            新建并换绑
-                          </button>
-                          <button
-                            onClick={() => send({ action: 'bind', id: null })}
-                          >
-                            解除绑定
-                          </button>
+                      {s.error && <p role="alert">{s.error}</p>}
+                      <div className="ex-session">
+                        <div>
+                          <strong>
+                            {s.active ? '当前会话' : '尚未绑定会话'}
+                          </strong>
+                          <small>
+                            {s.active
+                              ? [
+                                  s.active.composition.model,
+                                  s.active.writable ? '可回复' : '禁止回复',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : '新建托管会话后，机器人将从下一条消息开始处理。'}
+                          </small>
                         </div>
+                        {s.active ? (
+                          <button
+                            className="primary"
+                            onClick={() => open(s.active.id)}
+                          >
+                            打开会话 ↗
+                          </button>
+                        ) : (
+                          <button
+                            className="primary"
+                            onClick={() => send({ action: 'bind' })}
+                          >
+                            新建并激活
+                          </button>
+                        )}
+                      </div>
+                      {s.queue.length > 0 && (
+                        <details>
+                          <summary>排队请求 · {s.queue.length}</summary>
+                          {s.queue.map((q) => (
+                            <p key={q.id}>
+                              {q.sender} · /undo {q.id}
+                            </p>
+                          ))}
+                        </details>
+                      )}
+                      <Settings data={data} s={s} run={run} />
+                      <details>
+                        <summary>
+                          {s.active ? '会话详情与换绑' : '绑定说明'}
+                        </summary>
+                        {s.active && (
+                          <dl>
+                            {Object.entries({
+                              '会话 ID': s.active.id,
+                              工作目录: s.active.composition.cwd,
+                              'Agent 预设': s.active.composition.agentPreset,
+                              模型提供商: s.active.composition.provider,
+                              授权工具:
+                                s.active.tools.join(' · ') || '未授权工具',
+                            }).map(([label, value]) => (
+                              <div key={label}>
+                                <dt>{label}</dt>
+                                <dd>{value || '—'}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )}
+                        <p>
+                          仅支持官方 IM 托管会话。普通 Web 会话无法直接绑定。
+                          {s.history.length > 0 &&
+                            '可在绑定历史中恢复本聊天的会话。'}
+                        </p>
+                        {s.active && (
+                          <div className="ex-actions">
+                            <button onClick={() => send({ action: 'bind' })}>
+                              新建并换绑
+                            </button>
+                            <button
+                              onClick={() => send({ action: 'bind', id: null })}
+                            >
+                              解除绑定
+                            </button>
+                          </div>
+                        )}
+                      </details>
+                      {s.history.length > 0 && (
+                        <details>
+                          <summary>绑定历史 · {s.history.length}</summary>
+                          {s.history.toReversed().map((row) => (
+                            <History key={row.entry} row={row} send={send} />
+                          ))}
+                        </details>
                       )}
                     </details>
-                    {s.history.length > 0 && (
-                      <details>
-                        <summary>绑定历史 · {s.history.length}</summary>
-                        {s.history.toReversed().map((row) => (
-                          <History key={row.entry} row={row} send={send} />
-                        ))}
-                      </details>
-                    )}
-                  </details>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
           </fieldset>
         )}
