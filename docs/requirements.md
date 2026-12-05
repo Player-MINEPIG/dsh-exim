@@ -41,6 +41,22 @@ For example, after group A moves from S1 to S2 and DSH restarts, S1 still appear
 - Apply soft filtering per subject to control which IM content enters context automatically. Tools may still retrieve excluded content within official retention and permission limits.
 - Support mentions, joining ongoing discussions, and scheduled triggers. The bot can initiate new topics. Users can configure the pool of candidate topics for a subject through IM commands.
 
+### Chat mode
+
+When an interaction is triggered, give the Agent the trigger and a small window of recent eligible group messages. Other traffic stays in IM history. The Agent can look further back into an interesting discussion before deciding how to participate.
+
+### Work mode
+
+Switch modes according to task complexity. Tasks involving many tool calls enter work mode automatically. An IM command can also select the mode explicitly for one task. Record who assigned that task and route subsequent messages by sender identity.
+
+| Incoming message during work | Handling |
+|---|---|
+| The requester mentions the bot | Deliver as `steer` to adjust the current task at the next available step. |
+| Another member mentions the bot | Queue a `followup` for a later turn after the current task ends. Senders can withdraw their own pending requests using an IM command. |
+| Other traffic, including messages from the requester without a mention | Keep it in IM history and suspend automatic injection. |
+
+The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Withdrawal cancels only the selected pending request. The original message follows official retention rules. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
+
 ## Management interface
 
 A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
@@ -50,6 +66,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 ## Open decisions and verification
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Filter rules, context timing and budgets, and topic command permissions.
+- Recent-message count, filters and budget in chat mode, and topic command permissions.
+- Timing and criteria for automatic work mode, when a one-task command takes effect, and handling tasks without an identifiable requester.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
