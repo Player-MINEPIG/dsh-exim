@@ -111,7 +111,7 @@ Both groups can use the self-service command to withdraw their own pending reque
 
 ## Management interface
 
-The management interface follows dsh-context, using DSH theme colors, compact status filters, and grouped settings.
+The management interface follows dsh-context, using DSH theme colors, compact status filters, and grouped settings. Space the top navigation items apart and use consistent corner radii and padding for similar controls. Show chat status and the primary action first. Reveal settings, session details, and rebinding actions on demand.
 
 A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
 
