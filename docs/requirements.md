@@ -111,6 +111,8 @@ Both groups can use the self-service command to withdraw their own pending reque
 
 ## Management interface
 
+The management interface follows dsh-context, using DSH theme colors, compact status filters, and grouped settings.
+
 A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
 
 Expose the official IM retention period (`retentionMs`) and per-chat message limit (`maxRecords`) in the GUI. Show their current values and service-wide scope. The first version relies on official message storage. Long-term archival of all messages is out of scope.
