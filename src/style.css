@@ -85,13 +85,12 @@
   cursor: default;
 }
 .ex-panel button.primary {
-  background: var(--dsw-alias-button-primary-fill, var(--accent));
-  color: white;
+  background: var(--ink);
+  color: var(--surface);
   border-color: transparent;
 }
 .ex-panel button.primary:hover:enabled {
-  background: var(--accent);
-  filter: brightness(0.95);
+  background: color-mix(in srgb, var(--ink) 90%, var(--surface));
 }
 .ex-panel :focus-visible {
   outline: 2px solid var(--accent);
@@ -427,7 +426,8 @@
   padding: 2px;
   border: none;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--ink) 36%, transparent);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--muted);
 }
 :is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
   > input[type='checkbox']::before {
@@ -435,23 +435,42 @@
   display: block;
   width: 16px;
   height: 16px;
-  background: white;
+  background: var(--muted);
   border-radius: 50%;
 }
 :is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
   > input[type='checkbox']:checked {
-  background: var(--accent);
+  background: var(--ink);
+  box-shadow: none;
 }
 :is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
   > input[type='checkbox']:checked::before {
   transform: translateX(14px);
+  background: var(--surface);
+}
+@media (forced-colors: active) {
+  .ex-panel
+    :is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+    > input[type='checkbox'] {
+    appearance: auto;
+    width: 20px;
+    box-shadow: none;
+  }
+  .ex-panel
+    :is(.ex-grid > .ex-row, .ex-grid > label, .ex-auto .ex-row)
+    > input[type='checkbox']::before {
+    display: none;
+  }
 }
 .ex-panel .ex-save {
   position: sticky;
-  bottom: 0;
+  z-index: 1;
+  bottom: 12px;
+  margin-top: 12px;
   background: var(--surface);
-  border-top: 1px solid var(--line);
-  padding: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px var(--inset);
   flex-wrap: wrap;
 }
 .ex-save span {
@@ -569,9 +588,6 @@
 }
 .ex-settings .ex-row > small:not(.ex-source) {
   line-height: 1.6;
-}
-.ex-panel .ex-save {
-  z-index: 1;
 }
 .ex-panel .ex-grid input[type='time'] {
   min-width: 0;
