@@ -448,7 +448,3 @@
   margin: 0;
   accent-color: var(--accent);
 }
-.ex-grid input[readonly] {
-  color: var(--muted);
-  background: var(--track);
-}

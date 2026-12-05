@@ -22,6 +22,11 @@ export function apply(ctx, { storageDir }) {
   const state = fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file, 'utf8'))
     : { global: {}, subjects: {} }
+  // Drop legacy directory overrides without changing recorded session compositions.
+  delete state.global.cwd
+  for (const bot of Object.values(state.bots ?? {})) delete bot.cwd
+  for (const subject of Object.values(state.subjects))
+    delete subject.overrides.cwd
   function save() {
     fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
       mode: 0o600,

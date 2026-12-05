@@ -158,11 +158,7 @@ export function host(ctx, state) {
       if ((record?.meta.writable ?? c.writable) && !source?.writable)
         throw Error('官方接入规则禁止写入')
       if (!record) {
-        const cwd = await realpath(c.cwd || space.path)
-        if (cwd !== (await realpath(space.path)))
-          throw Error(
-            '此版本 DSH 要求工作目录等于工作区目录。请为子目录建立工作区。',
-          )
+        const cwd = await realpath(space.path)
         const { agentPreset, provider, model } = c
         if (
           !(await ctx.agentPresets.list()).some(

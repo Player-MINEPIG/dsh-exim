@@ -37,8 +37,6 @@ export async function checkSettings(ctx, state, scope, key, values) {
     !ctx.workspaceRegistry.get(values.workspace)
   )
     throw Error('工作区不可用，请刷新后重新选择')
-  if (values.cwd && values.cwd !== current.cwd)
-    throw Error('工作目录由工作区决定')
   if (
     values.agentPreset !== undefined &&
     values.agentPreset !== current.agentPreset &&

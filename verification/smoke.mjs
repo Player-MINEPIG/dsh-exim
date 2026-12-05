@@ -265,7 +265,28 @@ try {
   }
   await verify()
   await stop()
+  const file = join(home, 'dsh-exim', 'state.json')
+  const legacy = JSON.parse(fs.readFileSync(file, 'utf8'))
+  for (const settings of [
+    legacy.global,
+    legacy.bots['qq:123'],
+    legacy.subjects[key].overrides,
+  ])
+    settings.cwd = '/obsolete'
+  fs.writeFileSync(file, JSON.stringify(legacy))
   await start()
+  const restored = await api()
+  for (const settings of [
+    restored.defaults,
+    restored.global,
+    restored.bots['qq:123'],
+    restored.subjects[0].overrides,
+  ])
+    assert.ok(!Object.hasOwn(settings, 'cwd'))
+  assert.equal(
+    restored.subjects[0].active.composition.cwd,
+    fs.realpathSync(form.workspaces[0].path),
+  )
   assert.deepEqual((await api()).bots['qq:123'].admins, ['admin'])
   assert.equal((await api()).rules[0].id, 'specific')
   assert.equal((await subject()).history[0].summary, 'edited')

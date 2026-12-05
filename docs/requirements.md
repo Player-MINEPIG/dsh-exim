@@ -25,7 +25,7 @@ Global defaults cover hosted-session creation, the decision model, context rules
 | Hosted-session creation settings | Resolve these when creating a session. Changes at any level apply only to future sessions. Existing sessions retain their creation settings. |
 | Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. Clearing an override immediately restores the effective parent value. |
 
-- Hosted-session settings include workspace, working directory, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
+- Hosted-session settings include workspace, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
 - Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
 
 ## Binding history and retrieval
@@ -113,7 +113,7 @@ Both groups can use the self-service command to withdraw their own pending reque
 
 Even before a chat appears, the bot settings page lets owners configure application IDs, secrets and enablement for the official QQ and Feishu adapters. Owners can manage admitted chats, senders, message scope and reply access, and set models, permissions and participation policies per bot. Never display saved secrets. Enablement indicates configuration only and does not verify platform connectivity.
 
-Use the host registry for workspaces, usable agent presets, providers and models. Filter session and decision models by their respective effective providers. Validate affected inherited selections on save. Derive the working directory from the workspace. Offer the plugin’s allowed tools and verify actual access when creating a session.
+Use the host registry for workspaces, usable agent presets, providers and models. Filter session and decision models by their respective effective providers. Validate affected inherited selections on save. Show the path in the workspace selector. Use its root as the working directory for new sessions without a separate directory field. Offer the plugin’s allowed tools and verify actual access when creating a session.
 
 Lay out chat cards, settings groups and short fields in multiple columns when the panel is wide and one column when narrow. Leave space between dropdown arrows and the right edge.
 

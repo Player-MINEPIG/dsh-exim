@@ -1,6 +1,5 @@
 export const defaults = {
   workspace: '',
-  cwd: '',
   agentPreset: 'exim-chat',
   provider: '',
   model: '',
@@ -50,7 +49,6 @@ export const creation = [
   'provider',
   'model',
   'workspace',
-  'cwd',
   'agentPreset',
   'auto',
   'readable',

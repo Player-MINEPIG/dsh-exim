@@ -39,7 +39,6 @@ export function apply(ctx) {
 }
 const labels = {
   workspace: '工作区',
-  cwd: '工作目录',
   agentPreset: 'Agent 预设',
   provider: '模型提供商',
   model: '会话模型',
@@ -228,7 +227,6 @@ function Field({ field, value, set, data, effective }) {
     onChange: (e) => set(e.target.value),
   }
   const select = { field, value, set }
-  const workspace = data.workspaces.find((w) => w.id === effective.workspace)
   const pair = routes(effective)
   if (field === 'workspace')
     return (
@@ -241,23 +239,6 @@ function Field({ field, value, set, data, effective }) {
         }))}
       />
     )
-  if (field === 'cwd') {
-    const path = workspace?.path || '选择工作区后自动确定'
-    return value ? (
-      <>
-        <Select
-          {...select}
-          empty={'跟随工作区 · ' + path}
-          options={[{ id: value }]}
-        />
-        {value !== workspace?.path && (
-          <small role="status">原目录与所选路径不同，建议跟随工作区。</small>
-        )}
-      </>
-    ) : (
-      <input aria-label={labels.cwd} readOnly value={path} />
-    )
-  }
   if (field === 'agentPreset')
     return <Select {...select} options={data.presets} />
   if (field === 'provider' || field === 'judgeProvider')
@@ -791,7 +772,7 @@ function Panel({ open }) {
                           <dl>
                             {Object.entries({
                               '会话 ID': s.active.id,
-                              工作目录: s.active.composition.cwd,
+                              绑定时的工作区路径: s.active.composition.cwd,
                               'Agent 预设': s.active.composition.agentPreset,
                               模型提供商: s.active.composition.provider,
                               授权工具:
