@@ -45,6 +45,16 @@ For example, after group A moves from S1 to S2 and DSH restarts, S1 still appear
 
 Deliver the trigger once, separately from the background. For each subject, select the latest eligible messages added since the last successful chat context delivery, up to a configurable limit of 20 by default. Present them in chronological order. If fewer are available, use only those new messages. The Agent can retrieve older history on demand.
 
+#### Joining discussions and starting topics
+
+In chat mode, evaluate whether to participate when enough new messages accumulate or a scheduled check comes due. Handle direct mentions immediately under the interaction rules.
+
+- Give priority to joining a suitable discussion.
+- Stay silent if only the batch threshold triggered the check and there is nothing suitable to join.
+- If a scheduled check finds nothing suitable and topic initiation is enabled, use either a random probability or the decision model to decide whether to start a topic. If yes, select a topic according to the subject’s topic settings. Otherwise stay silent.
+
+Messages reviewed during a silent check remain eligible as new background. Advance the chat context position only after successful delivery to the main Agent.
+
 ### Work mode
 
 Switch modes according to task complexity. Tasks involving many tool calls enter work mode automatically. An IM command can also select the mode explicitly for one task. Record who assigned that task and route subsequent messages by sender identity.
@@ -71,6 +81,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
 - Chat context filters and token budget, withdrawal command syntax and topic command permissions.
+- Batch size, check interval, whether to keep checking for new topics during silence, and the probability of starting a topic in random mode.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
