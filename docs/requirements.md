@@ -74,7 +74,7 @@ After deciding to start a topic, apply the subject’s selection mode.
 
 #### Hours for proactive messages
 
-The GUI provides global hours for proactive messages with per-subject overrides. Evaluate hours in the configured time zone. Default hours should exclude nighttime. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
+By default, proactive messages are allowed daily from 08:00 inclusive to 23:00 exclusive in the deployment environment’s local time zone. Users can customize the global hours and time zone in the GUI and override either setting per subject. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
 
 Recheck the window immediately before sending a proactive message, including when generation runs past closing time or queued events resume after work. Pause proactive messages outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
 
@@ -106,7 +106,6 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
 - Chat context filters and token budget, withdrawal command syntax and topic command permissions.
-- Default hours and time zone for proactive messages.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
