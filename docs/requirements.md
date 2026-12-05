@@ -1,0 +1,123 @@
+# dsh-exim first-version requirements
+
+[中文](requirements.zh.md)
+
+## Scope
+
+The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants and a persistent identity shared across chats are planned for later versions.
+
+## Chats and sessions
+
+An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
+
+1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
+2. Users can select an existing session. For both manual and automatic creation, resolve the workspace and permissions from global defaults and subject overrides before creating and binding a separate hosted session.
+3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
+
+While pending, register the subject only. Skip evaluation, injection, wake-up and replies for the discovery message and subsequent pending messages. Prevent fallback to the official shared session. Start processing new messages upon activation and exclude pending messages from automatic history selection. Official storage still follows its retention rules, and explicit queries follow soft filtering.
+
+## Global defaults and subject overrides
+
+Global defaults cover hosted-session creation, the decision model, context rules and participation rules. Each subject may override individual fields and inherits the remaining values. The GUI shows each effective value, its source and when it takes effect. Users can clear overrides to restore inheritance.
+
+| Configuration | When changes take effect |
+|---|---|
+| Hosted-session creation settings | Resolve these when creating a session. Changes to defaults or subject overrides apply only to future sessions. Existing sessions retain their creation settings. |
+| Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. A subject override takes precedence until cleared, at which point the current global value applies immediately. |
+
+- Hosted-session settings include workspace, working directory, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
+- Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
+
+## Binding history and retrieval
+
+Persist successive bindings for each subject and let users inspect previous sessions. Provide an Agent tool that lists former session IDs and summaries for the current subject. The Agent can then use official DSH session tools to retrieve details as needed. The index survives expiration of IM messages.
+
+When a binding ends, including during rebinding, the plugin automatically uses the subject’s decision model to summarize the ended binding and saves the result in its history entry. Disabling the summary task skips automatic generation. Users can manually regenerate or edit a summary in the GUI. The query tool returns the currently saved version.
+
+For example, after group A moves from S1 to S2 and DSH restarts, S1 still appears in A’s history. S2 can use the summary to decide whether to retrieve details. Indicate when deletion or workspace permissions prevent retrieval.
+
+## Context and participation
+
+- Apply soft filtering per subject to control which IM content enters context automatically. Tools may still retrieve excluded content within official retention and permission limits.
+- Support mentions, joining ongoing discussions, and scheduled triggers. The bot can initiate new topics. Users can configure the pool of candidate topics for a subject through IM commands.
+
+### Chat mode
+
+Deliver the trigger once, separately from the background. For each subject, select the latest eligible messages added since the last successful chat context delivery, up to a configurable limit of 20 by default. Present them in chronological order. If fewer are available, use only those new messages. The Agent can retrieve older history on demand.
+
+#### Joining discussions and starting topics
+
+In chat mode, evaluate whether to participate when enough new messages accumulate or a scheduled check comes due. Handle direct mentions immediately under the interaction rules.
+
+- Give priority to joining a suitable discussion.
+- Stay silent if only the batch threshold triggered the check and there is nothing suitable to join.
+- If a scheduled check finds nothing suitable and topic initiation is enabled, use either a random probability or the decision model to decide whether to start a topic. If yes, select a topic according to the subject’s topic settings. Otherwise stay silent.
+
+Messages reviewed during a silent check remain eligible as new background. Advance the chat context position only after successful delivery to the main Agent.
+
+The following participation settings have global defaults with per-subject overrides.
+
+| Setting | Default |
+|---|---|
+| Batch threshold for evaluating participation | 10 new messages |
+| Scheduled check interval with new messages | 60 seconds |
+| Topic check interval with no new messages | 30 minutes |
+| Decision method for starting a topic | Model judgment |
+| Probability per eligible check in random mode | 10% |
+| Minimum interval between successfully initiated topics | 2 hours |
+
+After deciding to start a topic, apply the subject’s selection mode.
+
+- Free choice. The Agent chooses a topic independently.
+- Prefer candidates. Use a candidate when suitable, otherwise choose freely.
+- Candidates only. Stay silent when no suitable candidate is available.
+
+#### Hours for proactive messages
+
+By default, proactive messages are allowed daily from 08:00 inclusive to 23:00 exclusive in the deployment environment’s local time zone. Users can customize the global hours and time zone in the GUI and override either setting per subject. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
+
+Recheck the window immediately before sending a proactive message, including when generation runs past closing time or queued events resume after work. Pause proactive messages outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
+
+User-initiated interactions remain available around the clock. Handle nighttime mentions according to the current chat or work mode. Send queue acknowledgments, command responses and results of user-requested tasks as usual.
+
+### Work mode
+
+Switch modes according to task complexity. Tasks involving many tool calls enter work mode automatically. An IM command can also select the mode explicitly for one task. Record who assigned that task and route subsequent messages by sender identity.
+
+| Incoming message during work | Handling |
+|---|---|
+| The requester mentions the bot | Deliver as `steer` to adjust the current task at the next available step. |
+| Another member mentions the bot | Queue a `followup` for a later turn after the current task ends. Senders can withdraw their own pending requests using an IM command. |
+| Other traffic, including messages from the requester without a mention | Keep it in IM history and suspend automatic injection. |
+
+When a task has no identifiable requester, as with a scheduled task, queue ordinary mentions from everyone as `followup` requests. Pause autonomous participation and new topics during work. Queue scheduled events that come due until the current task ends.
+
+After successfully queuing a request, tell the sender “Message queued. Execution has not started. Use /xx to withdraw.” Replace the placeholder `/xx` with a usable command for that request. Handle withdrawal commands immediately during work. Only the sender can withdraw their own pending request. The original message follows official retention rules.
+
+The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
+
+## Group members and command permissions
+
+The first version has two group membership categories. Official IM admission rules apply to both.
+
+| Member | Allowed actions |
+|---|---|
+| Regular member | Chat, mention the bot to request work, steer a task they assigned and withdraw their own pending requests. |
+| Command-enabled member | All regular actions plus restricted commands, such as selecting work mode for one task, managing candidate topics and stopping the current task. |
+
+Both groups can use the self-service command to withdraw their own pending requests. Command access does not confer requester status. Ordinary mentions from other members still queue during work. A requester steering a task by mention must also satisfy the permission check for any restricted command.
+
+## Management interface
+
+A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
+
+Expose the official IM retention period (`retentionMs`) and per-chat message limit (`maxRecords`) in the GUI. Show their current values and service-wide scope. The first version relies on official message storage. Long-term archival of all messages is out of scope.
+
+## Open decisions and verification
+
+- Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
+- Chat context filters and token budget.
+- Command inventory, syntax, authorization settings and enforcement for built-in official commands.
+- Timing and criteria for automatic work mode and when a one-task command takes effect.
+- What to include when generating historical summaries and who can see them across workspaces.
+- Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
