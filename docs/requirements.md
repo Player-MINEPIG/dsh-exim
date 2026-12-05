@@ -72,11 +72,13 @@ After deciding to start a topic, apply the subject’s selection mode.
 - Prefer candidates. Use a candidate when suitable, otherwise choose freely.
 - Candidates only. Stay silent when no suitable candidate is available.
 
-#### Allowed speaking hours
+#### Hours for proactive messages
 
 The GUI provides global hours for proactive messages with per-subject overrides. Evaluate hours in the configured time zone. Default hours should exclude nighttime. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
 
-Recheck the window immediately before sending, including when generation runs past closing time or queued events resume after work. Stay silent outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
+Recheck the window immediately before sending a proactive message, including when generation runs past closing time or queued events resume after work. Pause proactive messages outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
+
+User-initiated interactions remain available around the clock. Handle nighttime mentions according to the current chat or work mode. Send queue acknowledgments, command responses and results of user-requested tasks as usual.
 
 ### Work mode
 
@@ -104,7 +106,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
 - Chat context filters and token budget, withdrawal command syntax and topic command permissions.
-- Default speaking hours and time zone, and handling direct mentions, queue acknowledgments and task results outside those hours.
+- Default hours and time zone for proactive messages.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
