@@ -43,7 +43,7 @@ For example, after group A moves from S1 to S2 and DSH restarts, S1 still appear
 
 ### Chat mode
 
-When an interaction is triggered, give the Agent the trigger and a small window of recent eligible group messages. Other traffic stays in IM history. The Agent can look further back into an interesting discussion before deciding how to participate.
+Deliver the trigger once, separately from the background. For each subject, select the latest eligible messages added since the last successful chat context delivery, up to a configurable limit of 20 by default. Present them in chronological order. If fewer are available, use only those new messages. The Agent can retrieve older history on demand.
 
 ### Work mode
 
@@ -55,7 +55,11 @@ Switch modes according to task complexity. Tasks involving many tool calls enter
 | Another member mentions the bot | Queue a `followup` for a later turn after the current task ends. Senders can withdraw their own pending requests using an IM command. |
 | Other traffic, including messages from the requester without a mention | Keep it in IM history and suspend automatic injection. |
 
-The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Withdrawal cancels only the selected pending request. The original message follows official retention rules. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
+When a task has no identifiable requester, as with a scheduled task, queue ordinary mentions from everyone as `followup` requests. Pause autonomous participation and new topics during work. Queue scheduled events that come due until the current task ends.
+
+After successfully queuing a request, tell the sender “Message queued. Execution has not started. Use /xx to withdraw.” Replace the placeholder `/xx` with a usable command for that request. Handle withdrawal commands immediately during work. Only the sender can withdraw their own pending request. The original message follows official retention rules.
+
+The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
 
 ## Management interface
 
@@ -66,7 +70,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 ## Open decisions and verification
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Recent-message count, filters and budget in chat mode, and topic command permissions.
-- Timing and criteria for automatic work mode, when a one-task command takes effect, and handling tasks without an identifiable requester.
+- Chat context filters and token budget, withdrawal command syntax and topic command permissions.
+- Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
