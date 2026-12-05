@@ -55,6 +55,29 @@ In chat mode, evaluate whether to participate when enough new messages accumulat
 
 Messages reviewed during a silent check remain eligible as new background. Advance the chat context position only after successful delivery to the main Agent.
 
+The following participation settings have global defaults with per-subject overrides.
+
+| Setting | Default |
+|---|---|
+| Batch threshold for evaluating participation | 10 new messages |
+| Scheduled check interval with new messages | 60 seconds |
+| Topic check interval with no new messages | 30 minutes |
+| Decision method for starting a topic | Model judgment |
+| Probability per eligible check in random mode | 10% |
+| Minimum interval between successfully initiated topics | 2 hours |
+
+After deciding to start a topic, apply the subject’s selection mode.
+
+- Free choice. The Agent chooses a topic independently.
+- Prefer candidates. Use a candidate when suitable, otherwise choose freely.
+- Candidates only. Stay silent when no suitable candidate is available.
+
+#### Allowed speaking hours
+
+The GUI provides global hours for proactive messages with per-subject overrides. Evaluate hours in the configured time zone. Default hours should exclude nighttime. Apply the limit to joining discussions, starting topics and scheduled autonomous messages.
+
+Recheck the window immediately before sending, including when generation runs past closing time or queued events resume after work. Stay silent outside the window. When it reopens, reassess the latest conversation to avoid sending a backlog of stale messages.
+
 ### Work mode
 
 Switch modes according to task complexity. Tasks involving many tool calls enter work mode automatically. An IM command can also select the mode explicitly for one task. Record who assigned that task and route subsequent messages by sender identity.
@@ -81,7 +104,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
 - Chat context filters and token budget, withdrawal command syntax and topic command permissions.
-- Batch size, check interval, whether to keep checking for new topics during silence, and the probability of starting a topic in random mode.
+- Default speaking hours and time zone, and handling direct mentions, queue acknowledgments and task results outside those hours.
 - Timing and criteria for automatic work mode and when a one-task command takes effect.
 - What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
