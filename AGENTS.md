@@ -8,7 +8,7 @@
 - 项目文档使用中文和英文，更新时保持两种语言的内容一致。
 - 项目采用 [MIT 许可协议](LICENSE)，版权署名为 Zhu Bohan。
 - 开发与发布遵循全局 AGENTS.md。基于最新的 `dev` 创建工作分支，向 `dev` 提交 PR。`main` 为稳定分支。
-- 本项目的部署环境待指定。
+- AWS 上的 DSH Web 实例（3080）是本插件的 `dev` 试用环境。该实例还承载其他插件，重启前须取得授权。
 
 ## Project conventions
 
@@ -18,4 +18,4 @@
 - Maintain project documentation in Chinese and English. Keep both versions in sync.
 - Use the [MIT License](LICENSE) with Zhu Bohan as the copyright holder.
 - Follow the global AGENTS.md for development and releases. Branch from the latest `dev` and target `dev` in pull requests. The stable branch is `main`.
-- Deployment environments have yet to be designated for this project.
+- The AWS DSH Web instance on port 3080 follows `dev` for this plugin. It also hosts other plugins. Obtain authorization before restarting it.
