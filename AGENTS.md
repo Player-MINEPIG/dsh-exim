@@ -2,6 +2,8 @@
 
 ## 项目约定
 
+- 用户确认需求或调整决策后，同步更新[中文需求](docs/requirements.zh.md)和[英文需求](docs/requirements.md)。将待讨论的方案标为待定。
+
 - 将 dsh-exim 作为独立插件开发，通过官方 IM 插件提供的服务实现扩展。不得修改 DSH 或官方 IM 插件的源码。
 - 项目文档使用中文和英文，更新时保持两种语言的内容一致。
 - 项目采用 [MIT 许可协议](LICENSE)，版权署名为 Zhu Bohan。
@@ -9,6 +11,8 @@
 - 本项目的部署环境待指定。
 
 ## Project conventions
+
+- Record confirmed decisions and revisions in the [Chinese](docs/requirements.zh.md) and [English](docs/requirements.md) requirements. Mark open proposals as undecided.
 
 - Develop dsh-exim as an independent plugin using the services of the official IM plugin. Do not modify the source code of DSH or its official IM plugin.
 - Maintain project documentation in Chinese and English. Keep both versions in sync.
