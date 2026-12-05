@@ -38,6 +38,7 @@ export const defaults = {
   topicMode: 'free',
   topics: [],
   admins: [],
+  qqMentionId: '',
   workTools: 3,
   start: '08:00',
   end: '23:00',

@@ -69,6 +69,7 @@ const labels = {
   topicMode: '选题方式',
   topics: '候选话题',
   admins: '指令授权成员',
+  qqMentionId: '本群机器人的提及 ID',
   workTools: '自动进入工作状态的工具调用次数',
   start: '主动发言时段',
 
@@ -78,11 +79,14 @@ const labels = {
 }
 const hints = {
   auto: '未绑定的聊天收到消息时创建会话。已暂停的聊天需手动恢复。',
-  tools: '仅控制 Agent 主动查询的权限。自动附带的聊天消息由上下文策略控制。',
+  tools:
+    '按能力授权，新建会话时生效。发送附件可以将本聊天保存的文件发到群里。搜索与生图会向配置的服务发送请求。',
   limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
   filter: '从近期消息中挑选与本轮有关的内容。',
   join: '发现适合参与的讨论时回复，无需有人 @ 机器人。',
   open: '定时检查时，如果没有合适的讨论，可以主动发起话题。',
+  qqMentionId:
+    '全量消息模式下，若 @ 被当作普通消息，填写官方消息中 @ 本机器人的平台 ID。留空沿用适配器识别。',
   admins:
     '每行填写一个平台发送者 ID。仅授权成员可管理话题、指定工作模式和停止任务。',
   workTools:
@@ -548,6 +552,7 @@ function Settings({ data, s, bot, run, retention = false }) {
             <>
               <div className="ex-grid">
                 {field('workTools')}
+                {s?.key.startsWith('qq:') && field('qqMentionId')}
                 {scoped ? (
                   field('admins')
                 ) : (
@@ -896,6 +901,19 @@ function Panel({ open }) {
                         )}
                       </summary>
                       {s.error && <p role="alert">{s.error}</p>}
+                      <p>
+                        最近收到普通消息 ·{' '}
+                        {s.lastOrdinary
+                          ? new Date(s.lastOrdinary).toLocaleString()
+                          : '暂无记录'}{' '}
+                        · 待选背景 {s.pendingCount ?? 0} 条
+                      </p>
+                      {s.key.startsWith('qq:') && s.key.includes('|group:') && (
+                        <small>
+                          普通消息随下一轮对话进入背景。若只收到 @，请在手机 QQ
+                          群内允许机器人获取全部消息，并在接入规则中保存全部消息。接话还需允许发言并通过模型判断。
+                        </small>
+                      )}
                       <div className="ex-session">
                         <div>
                           <strong>

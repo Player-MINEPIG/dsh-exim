@@ -10,7 +10,9 @@ In its first phase, the group bot acts as a capable group member with a persona.
 
 The personal assistant has two later stages. First, it gets a persistent personal space to organize material, create work, develop interests, and pursue activities between interactions. Later, it gets an independent computing environment where it can write programs, install software, and produce its own work. Both stages fall outside the first phase of the group bot.
 
-Open decisions include the agent preset’s tools, persona integration with DSH Tavern, file isolation and sharing rules, and the execution environment for web access and video processing.
+The group preset denies capabilities by default and retains verified chat tools. Evaluate official tools per scenario, enable them when they enforce the required boundaries, and fill gaps with plugin tools. Check intended use, denial, revocation and restoration for each capability, then test combinations. General code execution defaults to off.
+
+This phase covers web search, reading ordinary pages, image understanding and generation, and sharing files and images in the group. Web video evaluation is deferred. A third-party video plugin remains an open option. Use the character selected for the session in Tavern. Character content cannot grant permissions.
 
 ## Chats and sessions
 

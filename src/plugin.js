@@ -3,6 +3,9 @@ import { accounts, changeAccount } from './accounts.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Router } from './router.js'
+import { registerFiles } from './files.js'
+import { registerMedia } from './media.js'
+import { registerWeb } from './web.js'
 import { host } from './host.js'
 import { checkSettings, models, safeTools } from './catalog.js'
 import { defaults, allowed } from './settings.js'
@@ -17,7 +20,7 @@ export const inject = [
   'workspaceRegistry',
   'sessionPersistence',
 ]
-export function apply(ctx, { storageDir }) {
+export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
   const file = path.join(storageDir, 'state.json')
   const state = fs.existsSync(file)
@@ -33,6 +36,12 @@ export function apply(ctx, { storageDir }) {
   }
   const io = host(ctx, state)
   const router = new Router(state, io, save)
+  const files = registerFiles(ctx, storageDir, io.subject)
+  registerMedia(ctx, files, io.subject, io.writable, (s) => router.config(s), {
+    imageSettingsPath,
+    imageModel,
+  })
+  registerWeb(ctx, io.subject)
   Object.assign(ctx.im.config, state.retention)
   const subjects = () => Object.values(state.subjects)
   const failed = (s) => {
@@ -137,6 +146,8 @@ export function apply(ctx, { storageDir }) {
           active: s.active,
           paused: !!s.paused,
           canSend: io.writable(s.key),
+          lastOrdinary: s.lastOrdinary,
+          pendingCount: router.messages(s).length,
           task: s.task,
           error: s.error,
           queue: s.queue.map(({ id, sender }) => ({ id, sender })),
