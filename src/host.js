@@ -1,14 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
-const safeTools = [
-  'im_history',
-  'im_read',
-  'im_members',
-  'exim_history',
-  'session_event_read',
-  'session_event_search',
-]
+import { safeTools } from './catalog.js'
+import { routes } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
@@ -171,10 +165,12 @@ export function host(ctx, state) {
           )
         const { agentPreset, provider, model } = c
         if (
-          !(await ctx.agentPresets.list()).some((p) => p.id === agentPreset) ||
+          !(await ctx.agentPresets.list()).some(
+            (p) => !p.broken && p.id === agentPreset,
+          ) ||
           !provider ||
           !model ||
-          !ctx.llm.listProviders().some((p) => p.id === provider)
+          !(await ctx.llm.isModelInCatalog(provider, model))
         )
           throw Error('请检查预设、提供商和模型')
         if (c.tools.some((t) => !safeTools.includes(t)))
@@ -260,8 +256,7 @@ export function host(ctx, state) {
     async judge(c, kind, data) {
       let text = ''
       for await (const chunk of ctx.llm.stream({
-        provider: c.judgeProvider || c.provider,
-        model: c.judgeModel || c.model,
+        ...routes(c).judge,
         system: c[kind + 'Prompt'],
         messages: [
           {

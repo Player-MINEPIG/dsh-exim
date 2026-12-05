@@ -113,6 +113,8 @@ Both groups can use the self-service command to withdraw their own pending reque
 
 Even before a chat appears, the bot settings page lets owners configure application IDs, secrets and enablement for the official QQ and Feishu adapters. Owners can manage admitted chats, senders, message scope and reply access, and set models, permissions and participation policies per bot. Never display saved secrets. Enablement indicates configuration only and does not verify platform connectivity.
 
+Use the host registry for workspaces, usable agent presets, providers and models. Filter session and decision models by their respective effective providers. Validate affected inherited selections on save. Derive the working directory from the workspace. Offer the plugin’s allowed tools and verify actual access when creating a session.
+
 Lay out chat cards, settings groups and short fields in multiple columns when the panel is wide and one column when narrow. Leave space between dropdown arrows and the right edge.
 
 The management interface follows dsh-context, using DSH theme colors, compact status filters, and grouped settings. Space the top navigation items apart and use consistent corner radii and padding for similar controls. Show chat status and the primary action first. Reveal settings, session details, and rebinding actions on demand.

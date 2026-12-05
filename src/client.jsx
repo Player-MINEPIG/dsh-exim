@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
 import { Accounts } from './accounts.jsx'
-import { creation, choices, botOf } from './settings.js'
+import { creation, choices, botOf, routes } from './settings.js'
 
 export const inject = ['slots', 'uiWorkspace']
 export function apply(ctx) {
@@ -39,7 +39,7 @@ export function apply(ctx) {
 }
 const labels = {
   workspace: '工作区',
-  cwd: '工作目录（留空使用工作区）',
+  cwd: '工作目录',
   agentPreset: 'Agent 预设',
   provider: '模型提供商',
   model: '会话模型',
@@ -47,8 +47,8 @@ const labels = {
   readable: '允许工具读取群历史',
   writable: '允许回复',
   tools: '工具白名单',
-  judgeProvider: '判断提供商（默认沿用会话配置）',
-  judgeModel: '判断模型（默认沿用会话配置）',
+  judgeProvider: '判断提供商',
+  judgeModel: '判断模型',
   filter: '筛选背景',
   filterMin: '筛选所需最少背景条数',
   filterPrompt: '背景筛选提示词',
@@ -117,27 +117,220 @@ const names = {
   prefer: '优先候选',
   only: '限定候选',
 }
-function Field({ field, value, set, data }) {
-  const options = {
-    ...choices,
-    workspace: data.workspaces.map((w) => w.id),
-    agentPreset: data.presets,
-  }[field]
+function display({ id, name }) {
+  return name && name !== id ? name + ' · ' + id : id
+}
+function Select({
+  field,
+  value,
+  set,
+  options,
+  empty,
+  disabled = false,
+  pending = false,
+}) {
+  const missing = value && !options.some((o) => o.id === value)
+  return (
+    <>
+      <select
+        aria-label={labels[field]}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => set(e.target.value)}
+      >
+        <option value="" disabled={empty === undefined || empty === null}>
+          {empty ?? '请选择'}
+        </option>
+        {missing && (
+          <option disabled value={value}>
+            {value}
+            {pending ? '' : '（不在当前列表）'}
+          </option>
+        )}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label ?? display(o)}
+          </option>
+        ))}
+      </select>
+      {missing && !pending && (
+        <small role="status">请重新选择或恢复继承。</small>
+      )}
+    </>
+  )
+}
+async function readModels(provider) {
+  const response = await fetch(
+    '/api/dsh-exim/state?models=' + encodeURIComponent(provider),
+  )
+  const result = await response.json()
+  if (!response.ok || !Array.isArray(result))
+    throw Error('模型列表读取失败，请刷新')
+  return result
+}
+function ModelSelect({ provider, cache, fallback, ...props }) {
+  const [result, setResult] = useState(null)
+  useEffect(() => {
+    let active = true
+    if (provider) {
+      if (!cache.has(provider)) cache.set(provider, readModels(provider))
+      cache.get(provider).then(
+        (options) => {
+          if (active) setResult({ provider, cache, options })
+        },
+        () => {
+          if (active) setResult({ provider, cache, error: true })
+        },
+      )
+    }
+    return () => {
+      active = false
+    }
+  }, [provider, cache])
+  const current =
+    result?.provider === provider && result.cache === cache ? result : null
+  const options = current?.options ?? []
+  const hint = !provider
+    ? '请先选择提供商'
+    : !current
+      ? '正在读取宿主模型…'
+      : current.error
+        ? '读取失败，请刷新重试'
+        : !options.length
+          ? '该提供商未列出模型'
+          : ''
+  const invalidFallback =
+    !hint && !props.value && fallback && !options.some((o) => o.id === fallback)
+  return (
+    <>
+      <Select
+        {...props}
+        options={options}
+        disabled={!!hint && !props.empty}
+        pending={!!hint}
+      />
+      {hint && <small role="status">{hint}</small>}
+      {invalidFallback && (
+        <small role="alert">
+          此提供商没有会话模型 {fallback}，请单独选择判断模型。
+        </small>
+      )}
+    </>
+  )
+}
+const zones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])].map(
+  (id) => ({ id }),
+)
+function Field({ field, value, set, data, effective }) {
   const props = {
     'aria-label': labels[field],
     value,
     onChange: (e) => set(e.target.value),
   }
-  if (options)
+  const select = { field, value, set }
+  const workspace = data.workspaces.find((w) => w.id === effective.workspace)
+  const pair = routes(effective)
+  if (field === 'workspace')
     return (
-      <select {...props}>
-        <option value="">请选择</option>
-        {options.map((x) => (
-          <option key={x} value={x}>
-            {data.workspaces.find((w) => w.id === x)?.path ?? names[x] ?? x}
-          </option>
+      <Select
+        {...select}
+        empty="请选择工作区"
+        options={data.workspaces.map((w) => ({
+          id: w.id,
+          label: w.title ? w.title + ' · ' + w.path : w.path,
+        }))}
+      />
+    )
+  if (field === 'cwd') {
+    const path = workspace?.path || '选择工作区后自动确定'
+    return value ? (
+      <>
+        <Select
+          {...select}
+          empty={'跟随工作区 · ' + path}
+          options={[{ id: value }]}
+        />
+        {value !== workspace?.path && (
+          <small role="status">原目录与所选路径不同，建议跟随工作区。</small>
+        )}
+      </>
+    ) : (
+      <input aria-label={labels.cwd} readOnly value={path} />
+    )
+  }
+  if (field === 'agentPreset')
+    return <Select {...select} options={data.presets} />
+  if (field === 'provider' || field === 'judgeProvider')
+    return (
+      <Select
+        {...select}
+        options={data.providers}
+        empty={
+          field === 'provider'
+            ? undefined
+            : '沿用会话 · ' + (effective.provider || '未配置')
+        }
+      />
+    )
+  if (field === 'model' || field === 'judgeModel') {
+    const judge = field === 'judgeModel'
+    const provider = (judge ? pair.judge : pair.session).provider
+    return (
+      <ModelSelect
+        {...select}
+        cache={data.catalog}
+        fallback={judge ? effective.model : null}
+        provider={data.providers.some((p) => p.id === provider) ? provider : ''}
+        empty={
+          judge ? '沿用会话 · ' + (effective.model || '未配置') : undefined
+        }
+      />
+    )
+  }
+  if (field === 'zone')
+    return (
+      <Select
+        {...select}
+        options={
+          value && !zones.some((o) => o.id === value)
+            ? [{ id: value }, ...zones]
+            : zones
+        }
+      />
+    )
+  if (field === 'tools')
+    return (
+      <div className="ex-tools" role="group" aria-label={labels.tools}>
+        {[...new Set([...data.safeTools, ...value])].map((tool) => (
+          <label key={tool}>
+            <input
+              type="checkbox"
+              checked={value.includes(tool)}
+              onChange={(e) =>
+                set(
+                  e.target.checked
+                    ? [...value, tool]
+                    : value.filter((t) => t !== tool),
+                )
+              }
+            />
+            {tool}
+            {!data.safeTools.includes(tool)
+              ? '（不可用）'
+              : !effective.readable && tool.startsWith('im_')
+                ? '（读取已关闭）'
+                : ''}
+          </label>
         ))}
-      </select>
+        <small>创建会话时会核对预设实际提供的工具。</small>
+      </div>
+    )
+  if (choices[field])
+    return (
+      <Select
+        {...select}
+        options={choices[field].map((id) => ({ id, label: names[id] }))}
+      />
     )
   if (typeof value === 'boolean')
     return (
@@ -170,11 +363,17 @@ function Field({ field, value, set, data }) {
   return (
     <input
       {...props}
-      list={
-        field.toLowerCase().includes('provider') ? 'exim-providers' : undefined
-      }
       type={['start', 'end'].includes(field) ? 'time' : 'text'}
     />
+  )
+}
+function Group({ title, initiallyOpen, children }) {
+  const [open, setOpen] = useState(initiallyOpen)
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && children}
+    </details>
   )
 }
 function Settings({ data, s, bot, run, retention = false }) {
@@ -226,6 +425,7 @@ function Settings({ data, s, bot, run, retention = false }) {
         <div className="ex-label">{labels[k]}</div>
         <Field
           field={k}
+          effective={{ ...inherited, ...values }}
           data={data}
           value={values[k] ?? inherited[k]}
           set={(v) => set({ ...values, [k]: v })}
@@ -268,8 +468,7 @@ function Settings({ data, s, bot, run, retention = false }) {
   const content = (
     <section className="ex-settings">
       {Object.entries(sections).map(([title, keys]) => (
-        <details key={title} open={retention || undefined}>
-          <summary>{title}</summary>
+        <Group key={title} title={title} initiallyOpen={retention}>
           <div className="ex-grid">
             {keys.filter((k) => !k.endsWith('Prompt')).map(renderField)}
             {keys.some((k) => k.endsWith('Prompt')) && (
@@ -281,7 +480,7 @@ function Settings({ data, s, bot, run, retention = false }) {
               </details>
             )}
           </div>
-        </details>
+        </Group>
       ))}
       {draft && (
         <div className="ex-save">
@@ -410,6 +609,10 @@ function Panel({ open }) {
     const timer = setInterval(() => run(), 5000)
     return () => clearInterval(timer)
   }, [])
+  const [revision, refreshCatalog] = useState(0)
+  const providerKey = JSON.stringify(data?.options?.providers)
+  const catalog = useMemo(() => new Map(), [revision, providerKey])
+  const formData = data && { ...data, ...data.options, catalog }
   const subjects = data?.subjects ?? []
   const matches = (s) =>
     (filter === '全部' || status(s) === filter) &&
@@ -420,7 +623,13 @@ function Panel({ open }) {
       <div className="ex-body">
         <header>
           <h1>群聊机器人</h1>
-          <button disabled={busy} onClick={() => run()}>
+          <button
+            disabled={busy}
+            onClick={() => {
+              refreshCatalog((n) => n + 1)
+              run()
+            }}
+          >
             刷新
           </button>
         </header>
@@ -444,26 +653,21 @@ function Panel({ open }) {
         {error && <p role="alert">{error}</p>}
         {data && (
           <fieldset disabled={busy}>
-            <datalist id="exim-providers">
-              {data.providers.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </datalist>
             <div hidden={page !== pages[1]}>
-              <Accounts data={data} run={run} Settings={Settings} />
+              <Accounts data={formData} run={run} Settings={Settings} />
             </div>
             <div hidden={page !== pages[2]}>
               <p>
                 机器人和聊天未覆盖的字段继承以下设置。已有会话保留创建时的参数。
               </p>
-              <Settings data={data} run={run} />
+              <Settings data={formData} run={run} />
             </div>
             <div hidden={page !== pages[3]}>
               <p>
                 这些限制适用于整个官方 IM
                 服务，包括所有聊天和发送回执。缩短期限或降低上限可能清理已有记录。
               </p>
-              <Settings data={data} run={run} retention />
+              <Settings data={formData} run={run} retention />
             </div>
             <div hidden={page !== pages[0]}>
               <div className="ex-toolbar" hidden={!subjects.length}>
@@ -578,7 +782,7 @@ function Panel({ open }) {
                           ))}
                         </details>
                       )}
-                      <Settings data={data} s={s} run={run} />
+                      <Settings data={formData} s={s} run={run} />
                       <details>
                         <summary>
                           {s.active ? '会话详情与换绑' : '绑定说明'}

@@ -11,6 +11,8 @@
 5. Clear individual overrides to inherit again. Creation settings stay with the session. Blank decision routes inherit the configured provider and model. Enter platform sender IDs for command access, one per line. Joining and opening topics default off. Equal start and end times allow the full day. Preserve the example JSON fields in decision prompts. Summaries use the last 32,000 characters of user and assistant text during the binding. Chat context defaults to 20 messages and 12,000 text characters.
 6. Official retention applies service-wide. The plugin reapplies saved values on load. Lower limits may prune history. `DSH_HOME/dsh-exim/state.json` holds indexes, summaries, policy and outstanding requests. Withdrawal or dispatch removes the queued copy. Back up and restore the official stores and sessions together with this state. Use one instance per state directory.
 
+Models come from the host catalog for each provider. Use Refresh after catalog changes. When switching providers, replace any model absent from the new catalog. The decision provider and model can each follow the session settings. Existing sessions keep their original model. New sessions require a listed model. For legacy directory overrides, select the workspace path.
+
 ## Bot settings
 
 Open 群聊机器人 → 机器人配置 and expand an official adapter. This works before the first message. The page manages existing adapter rows in the current profile and uses the DSH plugin manager for enablement. Stop any other receiver for the account before enabling it.

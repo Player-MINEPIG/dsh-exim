@@ -47,11 +47,11 @@ export const defaults = {
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 }
 export const creation = [
+  'provider',
+  'model',
   'workspace',
   'cwd',
   'agentPreset',
-  'provider',
-  'model',
   'auto',
   'readable',
   'writable',
@@ -121,4 +121,14 @@ export function background(messages, trigger, settings) {
 
 export function botOf(key) {
   return key?.includes('|') ? key.split('|', 1)[0] : ''
+}
+
+export function routes(c) {
+  return {
+    session: { provider: c.provider, model: c.model },
+    judge: {
+      provider: c.judgeProvider || c.provider,
+      model: c.judgeModel || c.model,
+    },
+  }
 }

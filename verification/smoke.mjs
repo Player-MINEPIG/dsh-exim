@@ -92,6 +92,14 @@ async function start() {
     .getSetCookie()
     .map((x) => x.split(';')[0])
     .join('; ')
+  const catalogUrl = origin + '/api/dsh-exim/state?models=fixture'
+  const catalog = await fetch(catalogUrl, { headers: { cookie, origin } })
+  assert.deepEqual(await catalog.json(), [{ id: 'test', name: 'test' }])
+  assert.ok(
+    [401, 403].includes(
+      (await fetch(catalogUrl, { headers: { origin } })).status,
+    ),
+  )
   api = async (body) => {
     const r = await fetch(origin + '/api/dsh-exim/state', {
       method: body ? 'POST' : 'GET',
@@ -198,7 +206,18 @@ try {
   await until(subject)
   assert.equal((await subject()).active, null)
   assert.deepEqual(await fixture('sent'), [])
-  const workspace = (await api()).workspaces[0].id
+  const form = await api()
+  assert.ok(form.options.providers.some((p) => p.id === 'fixture'))
+  assert.ok(form.options.presets.some((p) => p.id === 'exim-chat'))
+  assert.ok(form.safeTools.includes('im_history'))
+  await assert.rejects(
+    api({
+      action: 'settings',
+      values: { provider: 'fixture', model: 'missing' },
+    }),
+    /不在/,
+  )
+  const workspace = form.workspaces[0].id
   await api({
     action: 'settings',
     values: {
