@@ -10,9 +10,11 @@ The first version focuses on group bots for QQ and Feishu. The independent dsh-e
 
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
 
-1. An admitted message lets the plugin discover an unbound subject. In manual mode, mark it pending activation until the user selects a session in DSH. Prevent fallback to the official shared session while pending.
+1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
 2. Users can select an existing session. For a new session, determine its workspace and permission settings before creation. Users can preset a default workspace and creation parameters. With automatic creation enabled, create and bind a separate session for each new subject using those defaults.
 3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
+
+While pending, register the subject only. Skip evaluation, injection, wake-up and replies for the discovery message and subsequent pending messages. Prevent fallback to the official shared session. Start processing new messages upon activation and exclude pending messages from automatic history selection. Official storage still follows its retention rules, and explicit queries follow soft filtering.
 
 ## Binding history and retrieval
 
@@ -23,16 +25,18 @@ For example, after group A moves from S1 to S2 and DSH restarts, S1 still appear
 ## Context and participation
 
 - Apply soft filtering per subject to control which IM content enters context automatically. Tools may still retrieve excluded content within official retention and permission limits.
-- Provide a configurable model for evaluating messages and deciding when to participate. Exact tasks and invocation conditions remain open.
+- Provide a configurable decision model to assess context relevance, decide whether to join a discussion or initiate a topic, and generate historical session summaries.
 - Support mentions, joining ongoing discussions, and scheduled triggers. The bot can initiate new topics. Users can configure the pool of candidate topics for a subject through IM commands.
 
 ## Management interface
 
 A DSH sidebar entry opens a full management view in the main area on the right. Show one card per subject. Clicking a card expands its settings. Users can activate subjects, bind or rebind sessions, inspect binding history, and configure session defaults, context rules, the decision model and participation.
 
+Expose the official IM retention period (`retentionMs`) and per-chat message limit (`maxRecords`) in the GUI. Show their current values and service-wide scope. The first version relies on official message storage. Long-term archival of all messages is out of scope.
+
 ## Open decisions and verification
 
-- Handling messages received before activation and tasks in progress during rebinding.
+- Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
 - Filter rules, context timing and budgets, model configuration scope and topic command permissions.
-- How and when to obtain historical summaries and who can see them across workspaces.
+- What to include when generating historical summaries, when to generate them and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
