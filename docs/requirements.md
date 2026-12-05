@@ -11,21 +11,29 @@ The first version focuses on group bots for QQ and Feishu. The independent dsh-e
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
 
 1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
-2. Users can select an existing session. For a new session, determine its workspace and permission settings before creation. Users can preset a default workspace and creation parameters. With automatic creation enabled, create and bind a separate session for each new subject using those defaults.
+2. Users can select an existing session. For both manual and automatic creation, resolve the workspace and permissions from global defaults and subject overrides before creating and binding a separate hosted session.
 3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
 
 While pending, register the subject only. Skip evaluation, injection, wake-up and replies for the discovery message and subsequent pending messages. Prevent fallback to the official shared session. Start processing new messages upon activation and exclude pending messages from automatic history selection. Official storage still follows its retention rules, and explicit queries follow soft filtering.
 
+## Global defaults and subject overrides
+
+Hosted sessions and the decision model have separate global defaults. Each subject may override individual fields and inherits the remaining values. The GUI shows each effective value and its source. Users can clear overrides to restore inheritance.
+
+- Hosted-session settings include workspace, working directory, Agent preset, model provider and model, tool restrictions, and IM read/write permissions. Official service permissions and admission rules still apply.
+- Each subject uses one decision model across all four tasks and may override the global provider and model. Context selection, joining discussions, initiating topics and generating historical summaries each have their own switch, prompt and invocation conditions.
+
 ## Binding history and retrieval
 
 Persist successive bindings for each subject and let users inspect previous sessions. Provide an Agent tool that lists former session IDs and summaries for the current subject. The Agent can then use official DSH session tools to retrieve details as needed. The index survives expiration of IM messages.
+
+When a binding ends, including during rebinding, the plugin automatically uses the subject’s decision model to summarize the ended binding and saves the result in its history entry. Disabling the summary task skips automatic generation. Users can manually regenerate or edit a summary in the GUI. The query tool returns the currently saved version.
 
 For example, after group A moves from S1 to S2 and DSH restarts, S1 still appears in A’s history. S2 can use the summary to decide whether to retrieve details. Indicate when deletion or workspace permissions prevent retrieval.
 
 ## Context and participation
 
 - Apply soft filtering per subject to control which IM content enters context automatically. Tools may still retrieve excluded content within official retention and permission limits.
-- Provide a configurable decision model to assess context relevance, decide whether to join a discussion or initiate a topic, and generate historical session summaries.
 - Support mentions, joining ongoing discussions, and scheduled triggers. The bot can initiate new topics. Users can configure the pool of candidate topics for a subject through IM commands.
 
 ## Management interface
@@ -37,6 +45,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 ## Open decisions and verification
 
 - Permission criteria and verification for automatic activation, and handling tasks in progress during rebinding.
-- Filter rules, context timing and budgets, model configuration scope and topic command permissions.
-- What to include when generating historical summaries, when to generate them and who can see them across workspaces.
+- Which changes to hosted-session defaults or overrides can apply to existing sessions.
+- Filter rules, context timing and budgets, and topic command permissions.
+- What to include when generating historical summaries and who can see them across workspaces.
 - Which existing sessions the official APIs can bind, particularly ordinary Web sessions, and which tools each can use.
