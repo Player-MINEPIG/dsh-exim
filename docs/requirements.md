@@ -4,7 +4,15 @@
 
 ## Scope
 
-The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants and a persistent identity shared across chats are planned for later versions.
+The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants have a separate design and may receive full permissions from their owner. Persistent identity across chats remains open for later discussion.
+
+In its first phase, the group bot acts as a capable group member with a persona. It can chat, research the web, understand videos, send images, take notes, create files, and handle lightweight requests from group members. The rules below govern when it joins conversations or starts topics. The bot operates independently of DSH Orchestration. Runtime controls must limit the data and actions available to each group so members cannot use the bot to operate the owner’s devices arbitrarily.
+
+The personal assistant has two later stages. First, it gets a persistent personal space to organize material, create work, develop interests, and pursue activities between interactions. Later, it gets an independent computing environment where it can write programs, install software, and produce its own work. Both stages fall outside the first phase of the group bot.
+
+The group preset denies capabilities by default and retains verified chat tools. Evaluate official tools per scenario, enable them when they enforce the required boundaries, and fill gaps with plugin tools. Check intended use, denial, revocation and restoration for each capability, then test combinations. General code execution defaults to off.
+
+This phase covers web search, reading ordinary pages, image understanding and generation, and sharing files and images in the group. Web video evaluation is deferred. A third-party video plugin remains an open option. Use the character selected for the session in Tavern. Character content cannot grant permissions.
 
 ## Chats and sessions
 

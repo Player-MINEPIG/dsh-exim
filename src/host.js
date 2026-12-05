@@ -8,6 +8,30 @@ export function host(ctx, state) {
   const sessions = im.sessions
   const subject = (id) =>
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
+  // Drop host UI instructions before Tavern assembles the selected character.
+  const hostSections = new Set([
+    'harness:identity',
+    'context:file-reference',
+    'ui:deliverable-file-references',
+    'harness:source',
+    'app:web-surface',
+    'tool:im',
+    'tool:session-query',
+  ])
+  ctx.on(
+    'system-prompt/assemble',
+    (assembly, { session }, next) => {
+      if (
+        session &&
+        subject(session.id)?.active.composition.agentPreset === 'exim-chat'
+      )
+        assembly.sections = assembly.sections.filter(
+          (section) => !hostSections.has(section.name),
+        )
+      return next()
+    },
+    { prepend: true },
+  )
   const busy = (id) => !!id && ctx.agents.get(id)?.status === 'running'
   const owned = (id) => sessions.of(id)?.owner === 'dsh-exim'
   const sourceFor = (key) => {
@@ -79,6 +103,7 @@ export function host(ctx, state) {
     const s = subject(id)
     if (
       !s ||
+      s.unavailable ||
       !safeTools.includes(exec.name) ||
       !s.active.tools.includes(exec.name)
     )
@@ -89,6 +114,11 @@ export function host(ctx, state) {
       ![s.key, im.chat(s.key)?.ref.id].includes(exec.arguments.chat)
     )
       return 'Outside chat binding'
+    if (exec.name === 'im_read_image') {
+      const source = im.config.media?.source
+      if (!source || source.file || source.internal)
+        return 'Chat images require restricted media sources'
+    }
     if (exec.name.startsWith('session_event_')) {
       const target = exec.arguments.session_id ?? id
       if (

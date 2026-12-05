@@ -2,6 +2,16 @@
 
 [中文](guide.zh.md)
 
+## Group member preset
+
+In mobile QQ allow the bot to receive all group messages and speak proactively. Store all messages in the admission rule. Ordinary messages become background on the next turn. The chat card shows the latest receipt time and pending count. Batch and timer decisions may stay silent. If a mention becomes background in full mode, set the bot's at element ID from the official message under 任务与成员 for this chat. Only structured mentions match.
+
+Select individual tools, save, create and bind a session, then select its character in Tavern. Grants are fixed per binding. Unbind or switch to a narrower session to revoke access.
+
+Search uses the official Web service. Page reads allow anonymous public IPv4 requests on standard ports and same-origin redirects. Search terms, URLs and image prompts reach their respective services. Official image reading requires local and internal media sources to be disabled. In the profile patch for dsh-exim, set imageSettingsPath to a server JSON file containing baseUrl and apiKey. The optional imageModel defaults to gpt-image-2.6. The gateway must support base64 output from images/generations.
+
+Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat. Web video evaluation is deferred.
+
 ## Setup and operation
 
 1. Use an isolated DSH Web profile. Install the matching `@deepseek-ai/dsh-im-bundle` and configure the official QQ or Feishu adapter, credentials and `im.sources`. Disable unused platforms. Run one receiver per bot. Limit admission to the platform chat ID of the test group. Set `writable: true` for replies and `store: all` for ordinary messages. Platform event grants determine which messages arrive.

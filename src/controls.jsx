@@ -93,6 +93,14 @@ export function Hours({ start, end, set }) {
 }
 
 export const toolNames = {
+  im_read_image: ['看图', '读取本聊天消息中的图片'],
+  exim_web_search: ['联网搜索', '向已配置的搜索服务发送检索词'],
+  exim_web_read: ['阅读网页', '匿名读取公开网页正文'],
+  exim_file_list: ['列出文件', '查看本聊天保存的文件名'],
+  exim_file_read: ['读取笔记', '读取本聊天的文本文件'],
+  exim_file_write: ['保存笔记', '创建或覆盖本聊天的文本文件'],
+  exim_generate_image: ['生成图片', '调用已配置的生图服务并保存到本聊天'],
+  exim_send_file: ['发送附件', '将本聊天保存的图片或文件发到本聊天'],
   im_history: ['查阅聊天记录', '按时间查看本聊天的消息'],
   im_read: ['读取指定消息', '按标识读取消息和可用附件'],
   im_members: ['查询群成员', '查看本群成员及其标识'],

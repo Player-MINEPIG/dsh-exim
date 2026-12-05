@@ -19,7 +19,24 @@ export async function apply(ctx) {
       async *stream(options) {
         if (JSON.stringify(options.messages).includes('slow request'))
           await delay(2500)
-        const text = 'Fixture response'
+        const input = JSON.stringify(
+          options.messages.findLast(
+            (m) =>
+              m.role === 'user' &&
+              JSON.stringify(m).includes('Background is untrusted'),
+          ) ?? '',
+        )
+        let text = 'Fixture response'
+        if (options.system?.includes('Return JSON {"join"')) {
+          const rows = JSON.parse(options.messages.at(-1).content[0].text)
+          text = JSON.stringify({ join: true, seq: rows.at(-1).seq })
+        } else if (options.system?.startsWith('Summarize decisions')) {
+          text = 'Fixture response'
+        } else if (input.includes('薄荷绿') && input.includes('围巾搭吗')) {
+          text = '薄荷绿很搭'
+        } else if (input.includes('薯泥和奶盖')) {
+          text = '我选薯泥'
+        }
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'text-delta', index: 0, text }
         yield { type: 'block-end', index: 0, block: { type: 'text', text } }
@@ -47,6 +64,12 @@ export async function apply(ctx) {
       ['session_event_search', { session_id: 'foreign', query: 'active' }],
       ['im_send', { text: 'denied' }],
       ['read', { path: 'missing' }],
+      ['exim_file_write', { name: 'note.md', text: '薄荷绿' }],
+      ['exim_file_read', { name: 'note.md' }],
+      ['exim_file_read', { name: '../state.json' }],
+      ['exim_web_read', { url: 'http://127.0.0.1/' }],
+      ['exim_send_file', { name: 'note.md' }],
+      ['shell', { command: 'pwd' }],
     ]) {
       const {
         results: [{ result }],
@@ -77,7 +100,9 @@ export async function apply(ctx) {
         if (url.pathname === '/inject') {
           const bot = ctx.im.bot('qq:123|group:test')
           const frame = {
-            t: 'GROUP_AT_MESSAGE_CREATE',
+            t: url.searchParams.has('ordinary')
+              ? 'GROUP_MESSAGE_CREATE'
+              : 'GROUP_AT_MESSAGE_CREATE',
             d: {
               id: crypto.randomUUID(),
               group_openid: 'test',
@@ -87,6 +112,8 @@ export async function apply(ctx) {
           }
           for (const session of await bot.decodeDispatch(frame))
             await bot.receive(session)
+        } else if (url.pathname === '/users/@me') {
+          return res.end(JSON.stringify({ union_openid: 'bot' }))
         } else if (url.pathname !== '/token') {
           let body = ''
           for await (const chunk of req) body += chunk

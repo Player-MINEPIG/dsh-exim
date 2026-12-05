@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import net from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { defaults } from '../src/settings.js'
 
 const root = resolve(import.meta.dirname, '..')
 const home = fs.mkdtempSync(join(resolve(process.argv[2]), 'exim-'))
@@ -227,6 +226,24 @@ try {
     },
   })
   await api({ action: 'bind', key })
+  const ordinary = (text) =>
+    fixture(
+      'inject?' +
+        new URLSearchParams({ text, sender: 'member', ordinary: '1' }),
+    )
+  await ordinary('选了薄荷绿的围巾')
+  await until(async () => (await subject()).pendingCount === 1)
+  await api({ action: 'settings', key, values: { qqMentionId: 'groupBot' } })
+  await ordinary('<@groupBot> 围巾搭吗')
+  await until(async () => (await fixture('sent')).includes('薄荷绿很搭'))
+  await api({
+    action: 'settings',
+    key,
+    values: { join: true, batch: 1, start: '00:00', end: '00:00' },
+  })
+  await ordinary('薯泥和奶盖哪个好听？')
+  await until(async () => (await fixture('sent')).includes('我选薯泥'))
+  await api({ action: 'settings', key, values: {} })
   await inject('/help')
   await inject('/stop')
   await inject('/work slow request', 'admin')
@@ -240,6 +257,8 @@ try {
     sent.join('\n'),
     /群聊指令.*无此指令权限.*请求已入队.*撤回失败.*已撤回.*Fixture response/s,
   )
+  const tools = form.safeTools.filter((name) => name !== 'im_members')
+  await api({ action: 'settings', key, values: { tools } })
   await api({ action: 'bind', key })
   const row = await until(async () =>
     (await subject()).history.find((x) => x.summary === 'Fixture response'),
@@ -251,12 +270,18 @@ try {
   })
   const verify = async () => {
     const result = await until(() => fixture('permissions'))
-    assert.deepEqual(result.names.sort(), [...defaults.tools].sort())
+    assert.deepEqual(result.names.sort(), [...tools].sort())
     assert.deepEqual(result.allowed, [
       true,
       true,
       false,
       true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
       false,
       false,
       false,
