@@ -4,7 +4,11 @@
 
 ## Scope
 
-The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants and a persistent identity shared across chats are planned for later versions.
+The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants have a separate design and may receive full permissions from their owner. Persistent identity across chats remains open for later discussion.
+
+The group bot operates independently of DSH Orchestration. It should support web research, video understanding, and file creation. Runtime controls must limit the data and actions available to each group so members cannot use the bot to operate the owner’s devices arbitrarily.
+
+Open decisions include the agent preset’s tools, persona integration with DSH Tavern, file isolation and sharing rules, and the execution environment for web access and video processing.
 
 ## Chats and sessions
 
