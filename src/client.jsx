@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
-import { Accounts } from './accounts.jsx'
+import { Accounts, DefaultRule } from './accounts.jsx'
 import { Duration, durations, Hours, toolNames } from './controls.jsx'
 import { creation, choices, botOf } from './settings.js'
 
@@ -750,8 +750,9 @@ function Panel({ open }) {
       if (body?.action === 'credentials')
         notify('凭据已保存。请在对应平台确认连接。')
       if (body?.action === 'toggle') notify('机器人启停设置已应用。')
+      if (body?.action === 'ruleTemplate') notify('默认接入规则已保存。')
       if (value.reload) {
-        notify('接入规则已保存。')
+        if (body?.action !== 'credentials') notify('接入规则已保存。')
         pending.current = null
         await run()
         return true
@@ -826,6 +827,7 @@ function Panel({ open }) {
               <p>
                 机器人和聊天可单独覆盖以下设置。消息留存可在「高级设置」中调整。
               </p>
+              <DefaultRule row={data.ruleTemplate} run={run} />
               <Settings data={formData} run={run} />
             </div>
             <div hidden={page !== pages[0]}>

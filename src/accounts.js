@@ -27,19 +27,45 @@ function publicRule({ id, bot, chats, users, writable, store }) {
     store: store ?? 'all',
   }
 }
+export const defaultRule = {
+  enabled: true,
+  chats: null,
+  users: null,
+  writable: false,
+  store: 'addressed',
+}
+export function ruleTemplate(value) {
+  const { enabled, chats, users, writable, store } = value ?? {}
+  if (
+    typeof enabled !== 'boolean' ||
+    typeof writable !== 'boolean' ||
+    !['all', 'addressed'].includes(store)
+  )
+    throw Error('请检查默认接入规则')
+  return {
+    enabled,
+    chats: list(chats) ?? null,
+    users: list(users) ?? null,
+    writable,
+    store,
+  }
+}
 export function accounts(ctx) {
   const rows = entries(ctx)
+  const connected = ctx.get('satori')?.bots ?? []
   return {
     adapters: rows
       .filter((e) => adapters.has(e.options.name))
       .map((e) => {
         const [platform] = adapters.get(e.options.name)
         const id = appId(e)
+        const bot = id ? platform + ':' + id : null
         return {
           entry: e.options.id,
           platform,
           appId: id,
-          bot: id ? platform + ':' + id : null,
+          bot,
+          name: connected.find((b) => b.id === bot)?.user?.name?.trim() || '',
           enabled: !e.disabled,
         }
       }),
@@ -105,39 +131,48 @@ export function updateRules(raw, current, { previous, rule }) {
   else next[index] = row
   return next
 }
-export async function changeAccount(ctx, body) {
+async function editRule(ctx, body) {
+  const editor = ctx.get('configEditor')
+  const entry = entries(ctx).find(
+    (e) => e.options.id === 'im' && e.options.name === '@deepseek-ai/dsh-im',
+  )
+  if (!entry) throw Error('未找到官方 IM 配置')
+  const before = structuredClone(entry.options.config?.sources ?? [])
+  let validation
+  try {
+    await editor.editRow(entry, (raw) => {
+      try {
+        if (!isDeepStrictEqual(before, raw.sources ?? []))
+          throw Error('接入规则已变化，请刷新后重试')
+        return {
+          ...raw,
+          sources: updateRules(raw.sources ?? [], ctx.im.config.sources, body),
+        }
+      } catch (e) {
+        validation = e
+        throw e
+      }
+    })
+  } catch {
+    throw validation ?? Error('接入规则保存失败，请检查官方 IM 配置')
+  }
+  return { reload: true }
+}
+async function createRule(ctx, bot, template) {
+  const rules = ctx.im.config.sources
+  if (rules.some((r) => r.bot === bot)) return
+  const base = 'default-' + bot.replace(':', '-')
+  let id = base
+  for (let n = 2; rules.some((r) => r.id === id); n++) id = base + '-' + n
+  return editRule(ctx, {
+    previous: null,
+    rule: { ...template, id, bot },
+  })
+}
+export async function changeAccount(ctx, body, template = defaultRule) {
   const editor = ctx.get('configEditor')
   if (!editor) throw Error('DSH 配置编辑服务不可用')
-  if (body.action === 'rule') {
-    const entry = entries(ctx).find(
-      (e) => e.options.id === 'im' && e.options.name === '@deepseek-ai/dsh-im',
-    )
-    if (!entry) throw Error('未找到官方 IM 配置')
-    const before = structuredClone(entry.options.config?.sources ?? [])
-    let validation
-    try {
-      await editor.editRow(entry, (raw) => {
-        try {
-          if (!isDeepStrictEqual(before, raw.sources ?? []))
-            throw Error('接入规则已变化，请刷新后重试')
-          return {
-            ...raw,
-            sources: updateRules(
-              raw.sources ?? [],
-              ctx.im.config.sources,
-              body,
-            ),
-          }
-        } catch (e) {
-          validation = e
-          throw e
-        }
-      })
-    } catch {
-      throw validation ?? Error('接入规则保存失败，请检查官方 IM 配置')
-    }
-    return
-  }
+  if (body.action === 'rule') return editRule(ctx, body)
   const entry = entries(ctx).find(
     (e) => e.options.id === body.entry && adapters.has(e.options.name),
   )
@@ -158,7 +193,12 @@ export async function changeAccount(ctx, body) {
       throw Error('未能应用启停设置，请检查官方插件状态')
     return
   }
-  const [, key] = adapters.get(entry.options.name)
+  const [platform, key] = adapters.get(entry.options.name)
+  if (body.action === 'applyDefaultRule') {
+    if (!body.previousId || !template.enabled)
+      throw Error('默认接入规则未启用或账号未配置')
+    return createRule(ctx, platform + ':' + body.previousId, template)
+  }
   if (
     typeof body.appId !== 'string' ||
     !body.appId ||
@@ -169,12 +209,25 @@ export async function changeAccount(ctx, body) {
   if (body.appId !== body.previousId && !body.secret.trim())
     throw Error('更换账号时请填写对应密钥')
   try {
-    await editor.editRow(entry, (raw) => ({
-      ...raw,
-      ...(body.appId !== body.previousId ? { appId: body.appId } : {}),
-      ...(body.secret ? { [key]: body.secret } : {}),
-    }))
+    await editor.editRow(entry, (raw) => {
+      if (appId(entry) !== body.previousId) throw Error('账号已变化')
+      return {
+        ...raw,
+        ...(body.appId !== body.previousId ? { appId: body.appId } : {}),
+        ...(body.secret ? { [key]: body.secret } : {}),
+      }
+    })
   } catch {
     throw Error('凭据保存失败，请检查应用 ID、密钥和适配器状态')
+  }
+  if (template.enabled && body.appId !== body.previousId) {
+    try {
+      return await createRule(ctx, platform + ':' + body.appId, template)
+    } catch (error) {
+      throw Error(
+        '凭据已保存，默认规则创建失败。请在该机器人的接入规则中重试。' +
+          error.message,
+      )
+    }
   }
 }

@@ -139,6 +139,17 @@ try {
     JSON.stringify(initial.adapters),
   )
   assert.ok(!JSON.stringify(initial.adapters).includes('fixture'))
+  await fixture('identify')
+  assert.equal(
+    (await api()).adapters.find((a) => a.bot === 'qq:123').name,
+    '测试机器人',
+  )
+  const template = {
+    ...initial.ruleTemplate,
+    chats: ['chat-one'],
+    writable: true,
+  }
+  await api({ action: 'ruleTemplate', values: template })
   await api({
     action: 'credentials',
     entry: 'im-feishu',
@@ -147,6 +158,17 @@ try {
     secret: 'private-test-secret',
   })
   assert.ok(!JSON.stringify(await api()).includes('private-test-secret'))
+  const created = (await api()).rules[0]
+  assert.equal(created.bot, 'lark:cli_test')
+  assert.deepEqual(created.chats, template.chats)
+  assert.equal(created.store, 'addressed')
+  assert.equal(created.writable, true)
+  await api({
+    action: 'ruleTemplate',
+    values: { ...template, enabled: false, chats: null },
+  })
+  assert.deepEqual((await api()).rules[0], created)
+  await api({ action: 'rule', previous: created, rule: null })
   await api({
     action: 'credentials',
     entry: 'im-qq',
@@ -313,6 +335,7 @@ try {
   )
   assert.deepEqual((await api()).bots['qq:123'].admins, ['admin'])
   assert.equal((await api()).rules[0].id, 'specific')
+  assert.equal(restored.ruleTemplate.enabled, false)
   assert.equal((await subject()).history[0].summary, 'edited')
   assert.equal((await api()).retention.maxRecords, 9999)
   await verify()

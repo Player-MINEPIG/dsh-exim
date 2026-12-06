@@ -1,5 +1,10 @@
 import { migrate } from './migrate.js'
-import { accounts, changeAccount } from './accounts.js'
+import {
+  accounts,
+  changeAccount,
+  defaultRule,
+  ruleTemplate,
+} from './accounts.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Router } from './router.js'
@@ -131,6 +136,7 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
       global: state.global,
       bots: state.bots ?? {},
       ...accounts(ctx),
+      ruleTemplate: state.ruleTemplate ?? defaultRule,
       retention: { retentionMs, maxRecords },
       workspaces: ctx.workspaceRegistry
         .list()
@@ -157,16 +163,22 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
       ),
     }
   }
+  const accountActions = ['credentials', 'toggle', 'rule', 'applyDefaultRule']
   async function change(body) {
     const { key, action, values, id, text } = body
-    if (['credentials', 'toggle', 'rule'].includes(action)) {
+    if (action === 'ruleTemplate') {
+      state.ruleTemplate = ruleTemplate(values)
+      save()
+      return
+    }
+    if (accountActions.includes(action)) {
       if (
         subjects().some(
           (s) => s.task || s.queue.length || io.busy(s.active?.id),
         )
       )
         throw Error('请等待任务和队列结束后再调整接入')
-      return changeAccount(ctx, body)
+      return changeAccount(ctx, body, state.ruleTemplate)
     }
     if (action === 'botSettings') {
       if (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
@@ -250,11 +262,18 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
                   chunks.push(chunk)
                 }
                 const body = JSON.parse(Buffer.concat(chunks).toString())
-                if (['settings', 'botSettings'].includes(body.action))
+                if (
+                  accountActions.includes(body.action) ||
+                  body.action === 'ruleTemplate'
+                ) {
+                  const result = await router.serial('accounts', () =>
+                    change(body),
+                  )
+                  // Editing IM may remount this plugin. Read the new state on a fresh request.
+                  if (result?.reload) return send(200, result)
+                } else if (['settings', 'botSettings'].includes(body.action))
                   await router.serial('settings', () => change(body))
                 else await change(body)
-                // Editing IM may remount this plugin. Read the new state on a fresh request.
-                if (body.action === 'rule') return send(200, { reload: true })
               } else if (req.method !== 'GET') return send(405, {})
               send(200, await view())
             } catch (error) {
