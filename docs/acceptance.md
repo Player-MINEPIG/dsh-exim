@@ -2,6 +2,18 @@
 
 [中文](acceptance.zh.md) · [Reproduction](guide.md)
 
+## Group member preset, 2026-12-06
+
+Mobile QQ allowed all group messages and the admission rule stored them. With proactive replies off, a structured mention matching the configured group alias woke the bot and it recalled details from an earlier ordinary message. With proactive replies restored, an unmentioned message led to a note lookup, search, a NASA page read and a reply in QQ.
+
+The complete prompt override had discarded Tavern sections. With composed prompts, Tavern verified the first live request and each of four character excerpts appeared once. The request listed only the 13 tools granted to this group.
+
+Image generation, delivery and visual questions worked in QQ. The old Magpie adapter omitted image size limits. Upgrading to Player-MINEPIG development commit be74eaa restored vision in the same session. The shared instance uses Magpie for search. Text files were listed, written, read and delivered. The official QQ adapter omits the filename on byte uploads. QQ may display an unnamed attachment. Save it using the name in the reply.
+
+All 38 local tests and the isolated DSH smoke test passed. Coverage includes spoofed mentions, command authorization, denied tools, rebinding and restart. Web video is deferred.
+
+## Baseline, 2026-12-05
+
 On 2026-12-05 the development build was 0.1.0-dev.0, source 672f72d, merged into dev at ba6d19c. Local Node was 22.23.1 and AWS Node was 24.22.0. Both used DSH and official IM 0.2.3-alpha.3.
 
 ## Normal entry points

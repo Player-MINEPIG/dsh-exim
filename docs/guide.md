@@ -10,6 +10,8 @@ Select individual tools, save, create and bind a session, then select its charac
 
 Search uses the official Web service. Page reads allow anonymous public IPv4 requests on standard ports and same-origin redirects. Search terms, URLs and image prompts reach their respective services. Official image reading requires local and internal media sources to be disabled. In the profile patch for dsh-exim, set imageSettingsPath to a server JSON file containing baseUrl and apiKey. The optional imageModel defaults to gpt-image-2.6. The gateway must support base64 output from images/generations.
 
+With Magpie 0.9.1, open Settings → Magpie Gateway → Web Search, test the gateway, then enable the switch that routes DSH searches to Magpie. Wait for the enabled status. The test checks connectivity only. The switch changes the provider for the entire instance. Each chat still needs its own search grant.
+
 Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat. Web video evaluation is deferred.
 
 ## Setup and operation

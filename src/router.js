@@ -478,7 +478,10 @@ export class Router {
   }
   async finish(s, activity) {
     if (!s.task) return
+    // Earlier text can describe a plan that later tool results invalidated.
+    const lastTool = activity.segments.findLastIndex((x) => x.kind === 'tool')
     const text = activity.segments
+      .slice(lastTool + 1)
       .filter((x) => x.kind === 'text')
       .map((x) => x.text)
       .join('\n')

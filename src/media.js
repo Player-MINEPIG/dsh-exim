@@ -204,7 +204,7 @@ export function registerMedia(
 
   register(
     'exim_send_file',
-    'Send one saved chat filename to this chat. Images appear inline. Use only when sharing is intended. Never repeat an uncertain delivery automatically.',
+    'Send one saved chat filename to this chat. Images appear inline. When confirming a document, mention its saved filename because QQ may show it as unnamed. Use only when sharing is intended. Never repeat an uncertain delivery automatically.',
     'name',
     async (name, chat, check, operationId, signal) => {
       const bytes = await files.read(chat.key, name)
