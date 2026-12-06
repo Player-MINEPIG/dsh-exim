@@ -218,7 +218,8 @@
 .ex-panel .ex-sections button[aria-pressed='true']:hover {
   background: var(--ink);
 }
-.ex-settings > .ex-grid {
+.ex-settings > .ex-grid,
+.ex-module {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
@@ -252,7 +253,8 @@
   font-weight: 500;
 }
 @container (max-width:560px) {
-  .ex-settings > .ex-grid {
+  .ex-settings > .ex-grid,
+  .ex-module {
     padding: 14px;
   }
   .ex-sections button {
@@ -390,8 +392,109 @@
   font-size: 16px;
   margin: 24px 0 8px;
 }
-.ex-rules > details {
-  border-top: 1px solid var(--line);
+.ex-accounts > .ex-card {
+  container-type: inline-size;
+}
+.ex-accounts > .ex-card > summary {
+  font-size: 16px;
+}
+.ex-accounts > .ex-card > details:first-of-type {
+  border-top: 0;
+}
+.ex-accounts > .ex-card > details > summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ex-panel .ex-module,
+.ex-panel .ex-accounts .ex-settings {
+  margin: 8px 8px 16px;
+}
+.ex-module .ex-grid {
+  padding: 0;
+  border: 0;
+  font-weight: 500;
+}
+.ex-module .ex-actions {
+  margin: 16px 0 0;
+}
+.ex-module p {
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+.ex-module .ex-order {
+  margin: 0 0 12px;
+}
+.ex-rule-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.ex-rule-list li {
+  border-bottom: 1px solid var(--line);
+}
+.ex-rule {
+  --rank-width: 24px;
+  --rank-gap: 12px;
+}
+.ex-rule > summary {
+  gap: var(--rank-gap);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ex-rule > summary::before {
+  order: 1;
+}
+.ex-rank {
+  flex: 0 0 var(--rank-width);
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ex-rule-title {
+  flex: 1;
+  min-width: 0;
+}
+.ex-rule-title small {
+  display: block;
+  margin-top: 3px;
+}
+.ex-rule-editor {
+  padding: 8px 8px 16px;
+}
+@container (min-width: 480px) {
+  .ex-rule .ex-rule-editor {
+    padding-left: calc(8px + var(--rank-width) + var(--rank-gap));
+  }
+}
+.ex-rule-editor p {
+  margin: 0 0 12px;
+}
+.ex-new-rule {
+  margin-top: 16px;
+}
+.ex-new-rule > summary {
+  width: fit-content;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.ex-panel .ex-new-rule > summary::before {
+  content: '+';
+  width: auto;
+  height: auto;
+  border: 0;
+  margin: 0;
+  transform: none;
+}
+.ex-panel .ex-new-rule[open] > summary::before {
+  content: '−';
+}
+.ex-new-rule[open] .ex-rule-editor {
+  padding-top: 16px;
+}
+.ex-new-rule + button {
+  margin-top: 12px;
 }
 .ex-panel nav {
   overflow-x: auto;
