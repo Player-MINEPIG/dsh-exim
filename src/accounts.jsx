@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { RuleOrder } from './rule-order.jsx'
 
 function Connection({ account, run, canToggle, template }) {
   const { entry, appId, enabled } = account
@@ -212,20 +213,7 @@ function scopeSummary(ids, all, unit) {
   return ids.length === 1 ? ids[0] : ids.length + unit
 }
 
-function RuleList({ rules, bot, run }) {
-  if (!rules.length) return <p>暂无接入规则</p>
-  return (
-    <ol role="list" className="ex-rule-list" aria-label="接入规则匹配顺序">
-      {rules.map((row, index) => (
-        <li key={row.id}>
-          <Rule row={row} rank={index + 1} bot={bot} run={run} />
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-function Rule({ row, rank, bot, run }) {
+function Rule({ row, bot, run }) {
   const [draft, set] = useState(null)
   const initial = row ?? {
     id: '',
@@ -263,19 +251,16 @@ function Rule({ row, rank, bot, run }) {
     <details className={row ? 'ex-rule' : 'ex-new-rule'}>
       <summary>
         {row ? (
-          <>
-            <span className="ex-rank">{rank}</span>
-            <span className="ex-rule-title">
-              {row.id}
-              {row.bot === '*' ? ' · 共享' : !bot && ' · ' + row.bot}
-              <small>
-                {scopeSummary(row.chats, '全部聊天', ' 个聊天')} ·{' '}
-                {scopeSummary(row.users, '全部成员', ' 位成员')} ·{' '}
-                {row.store === 'all' ? '全部消息' : '仅提及'} ·{' '}
-                {row.writable ? '允许发送' : '禁止发送'}
-              </small>
-            </span>
-          </>
+          <span className="ex-rule-title">
+            {row.id}
+            {row.bot === '*' ? ' · 共享' : !bot && ' · ' + row.bot}
+            <small>
+              {scopeSummary(row.chats, '全部聊天', ' 个聊天')} ·{' '}
+              {scopeSummary(row.users, '全部成员', ' 位成员')} ·{' '}
+              {row.store === 'all' ? '全部消息' : '仅提及'} ·{' '}
+              {row.writable ? '允许发送' : '禁止发送'}
+            </small>
+          </span>
         ) : (
           '新增接入规则'
         )}
@@ -360,9 +345,18 @@ export function Accounts({ data, run, Settings }) {
                     <div className="ex-module">
                       <p className="ex-order">
                         从上到下匹配，第一条符合条件的规则生效。
+                        {applicable.length > 1 &&
+                          data.canEditRules &&
+                          '拖动或点击序号调整顺序。'}
                       </p>
                       <fieldset disabled={!data.canEditRules}>
-                        <RuleList rules={applicable} bot={a.bot} run={run} />
+                        <RuleOrder
+                          rules={applicable}
+                          allRules={rules}
+                          run={run}
+                        >
+                          {(row) => <Rule row={row} bot={a.bot} run={run} />}
+                        </RuleOrder>
                       </fieldset>
                       {data.canEditRules ? (
                         <>
@@ -405,7 +399,9 @@ export function Accounts({ data, run, Settings }) {
         <details className="ex-rules">
           <summary>未关联当前账号的接入规则</summary>
           <div className="ex-module">
-            <RuleList rules={unassigned} run={run} />
+            <RuleOrder rules={unassigned} allRules={rules} run={run}>
+              {(row) => <Rule row={row} run={run} />}
+            </RuleOrder>
           </div>
         </details>
       )}

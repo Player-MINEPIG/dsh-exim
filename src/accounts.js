@@ -131,6 +131,22 @@ export function updateRules(raw, current, { previous, rule }) {
   else next[index] = row
   return next
 }
+export function moveRule(raw, current, { previous, source, target }) {
+  if (!Array.isArray(raw) || raw.length !== current.length)
+    throw Error('请在官方配置中编辑动态规则')
+  if (!isDeepStrictEqual(current.map(publicRule), previous))
+    throw Error('接入规则已变化，请刷新后重新排序')
+  const ids = current.map((row) => row.id)
+  const from = ids.indexOf(source)
+  const to = ids.indexOf(target)
+  if (new Set(ids).size !== ids.length || from < 0 || to < 0 || from === to)
+    throw Error('请检查规则名称和目标位置')
+  // Move the original row across its target, preserving expressions and hidden fields.
+  const next = [...raw]
+  next.splice(from, 1)
+  next.splice(to, 0, raw[from])
+  return next
+}
 async function editRule(ctx, body) {
   const editor = ctx.get('configEditor')
   const entry = entries(ctx).find(
@@ -144,9 +160,10 @@ async function editRule(ctx, body) {
       try {
         if (!isDeepStrictEqual(before, raw.sources ?? []))
           throw Error('接入规则已变化，请刷新后重试')
+        const update = body.action === 'moveRule' ? moveRule : updateRules
         return {
           ...raw,
-          sources: updateRules(raw.sources ?? [], ctx.im.config.sources, body),
+          sources: update(raw.sources ?? [], ctx.im.config.sources, body),
         }
       } catch (e) {
         validation = e
@@ -172,7 +189,8 @@ async function createRule(ctx, bot, template) {
 export async function changeAccount(ctx, body, template = defaultRule) {
   const editor = ctx.get('configEditor')
   if (!editor) throw Error('DSH 配置编辑服务不可用')
-  if (body.action === 'rule') return editRule(ctx, body)
+  if (body.action === 'rule' || body.action === 'moveRule')
+    return editRule(ctx, body)
   const entry = entries(ctx).find(
     (e) => e.options.id === body.entry && adapters.has(e.options.name),
   )

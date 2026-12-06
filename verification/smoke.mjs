@@ -211,6 +211,19 @@ try {
   const rules = (await api()).rules
   assert.equal(rules[0].id, 'specific')
   assert.equal(rules[1].bot, '*')
+  const move = (previous) =>
+    api({
+      action: 'moveRule',
+      previous,
+      source: rules[0].id,
+      target: rules[1].id,
+    })
+  await move(rules)
+  const reordered = (await api()).rules
+  assert.deepEqual(reordered, [rules[1], rules[0]])
+  await assert.rejects(move(rules), /已变化/)
+  await move(reordered)
+  assert.deepEqual((await api()).rules, rules)
   assert.match(
     fs.readFileSync(join(profile, 'cordis.patch.yml'), 'utf8'),
     /!!js process.env.TEST_BOT/,
