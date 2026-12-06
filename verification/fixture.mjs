@@ -97,6 +97,14 @@ export async function apply(ctx) {
         if (url.pathname === '/permissions')
           return res.end(JSON.stringify(await permissions()))
         if (url.pathname === '/sent') return res.end(JSON.stringify(sent))
+        if (url.pathname === '/identify') {
+          ctx.im.bot('qq:123|group:test').user = {
+            id: 'bot',
+            name: '测试机器人',
+            isBot: true,
+          }
+          return res.end('true')
+        }
         if (url.pathname === '/inject') {
           const bot = ctx.im.bot('qq:123|group:test')
           const frame = {

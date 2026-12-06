@@ -91,3 +91,65 @@ test('account responses omit secrets and credential failures do not echo them', 
     /对应密钥/,
   )
 })
+
+test('default admission can be retried after credentials persist and never duplicates a dedicated rule', async () => {
+  const adapter = {
+    options: {
+      id: 'qq',
+      name: '@deepseek-ai/cordis-plugin-im-adapter-qq',
+      config: {},
+    },
+  }
+  const shared = { ...rule, bot: '*', id: 'default-qq-123' }
+  const im = {
+    options: {
+      id: 'im',
+      name: '@deepseek-ai/dsh-im',
+      config: { sources: [shared] },
+    },
+  }
+  let fail = true
+  const editor = {
+    entries: () => [adapter, im],
+    editRow(entry, edit) {
+      if (entry === im && fail) throw Error('unavailable')
+      entry.options.config = edit(entry.options.config)
+      ctx.im.config = im.options.config
+    },
+  }
+  const ctx = {
+    get: (k) => (k === 'configEditor' ? editor : null),
+    im: { config: im.options.config },
+  }
+  const save = {
+    action: 'credentials',
+    entry: 'qq',
+    previousId: '',
+    appId: '123',
+    secret: 'test',
+  }
+  await assert.rejects(changeAccount(ctx, save), /凭据已保存/)
+  assert.equal(adapter.options.config.appId, '123')
+  fail = false
+  const retry = { action: 'applyDefaultRule', entry: 'qq', previousId: '123' }
+  await changeAccount(ctx, retry)
+  await changeAccount(ctx, retry)
+  await changeAccount(ctx, { ...save, previousId: '123' })
+  assert.deepEqual(ctx.im.config.sources, [
+    {
+      id: 'default-qq-123-2',
+      bot: 'qq:123',
+      writable: false,
+      store: 'addressed',
+    },
+    shared,
+  ])
+  await changeAccount(
+    ctx,
+    { ...save, previousId: '123', appId: '456' },
+    { enabled: false },
+  )
+  assert.equal(ctx.im.config.sources.length, 2)
+  await changeAccount(ctx, { ...save, previousId: '456' })
+  assert.equal(ctx.im.config.sources.length, 2)
+})
