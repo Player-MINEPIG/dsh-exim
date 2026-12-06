@@ -149,6 +149,7 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
       subjects: await Promise.all(
         subjects().map(async (s) => ({
           key: s.key,
+          ...io.chatInfo(s.key),
           active: s.active,
           paused: !!s.paused,
           canSend: io.writable(s.key),

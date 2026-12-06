@@ -3,9 +3,11 @@ import { realpath } from 'node:fs/promises'
 
 import { safeTools } from './catalog.js'
 import { routes } from './settings.js'
+import { chatNames } from './chat-names.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
+  const chatInfo = chatNames(im)
   const subject = (id) =>
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
   // Drop host UI instructions before Tavern assembles the selected character.
@@ -138,6 +140,7 @@ export function host(ctx, state) {
     history,
     busy,
     writable: (key) => !!sourceFor(key)?.writable,
+    chatInfo: (key) => chatInfo(key, !!sourceFor(key)),
     async restore(s) {
       const row = s.active
       // A crash can interrupt the two official bind calls before the local

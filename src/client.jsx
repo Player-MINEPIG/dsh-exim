@@ -780,10 +780,16 @@ function Panel({ open }) {
   const providerKey = JSON.stringify(data?.options?.providers)
   const catalog = useMemo(() => new Map(), [revision, providerKey])
   const formData = data && { ...data, ...data.options, catalog }
-  const subjects = data?.subjects ?? []
+  const subjects = (data?.subjects ?? []).map((s, index) => {
+    const platform = s.key.startsWith('qq:') ? 'QQ' : '飞书'
+    const kind =
+      { direct: '私聊', group: '群聊', topic: '话题群' }[s.type] ?? '聊天'
+    return { ...s, title: s.name || platform + kind + ' ' + (index + 1) }
+  })
+  const term = query.trim().toLowerCase()
   const matches = (s) =>
     (filter === '全部' || status(s) === filter) &&
-    s.key.toLowerCase().includes(query.trim().toLowerCase())
+    (s.title.toLowerCase().includes(term) || s.key.toLowerCase().includes(term))
   return (
     <main className="ex-panel">
       <style>{css}</style>
@@ -852,8 +858,8 @@ function Panel({ open }) {
                 </div>
                 <input
                   type="search"
-                  aria-label="搜索聊天标识"
-                  placeholder="搜索聊天标识"
+                  aria-label="搜索聊天名称或 ID"
+                  placeholder="搜索聊天名称或 ID"
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
@@ -894,7 +900,7 @@ function Panel({ open }) {
                       className="ex-card"
                     >
                       <summary>
-                        <strong>{s.key}</strong>
+                        <strong>{s.title}</strong>
                         <span className="ex-state" data-state={status(s)}>
                           {status(s)}
                         </span>
@@ -902,6 +908,9 @@ function Panel({ open }) {
                           <small>排队 {s.queue.length}</small>
                         )}
                       </summary>
+                      <p>
+                        主体 ID <code>{s.key}</code>
+                      </p>
                       {s.error && <p role="alert">{s.error}</p>}
                       <p>
                         最近收到普通消息 ·{' '}
