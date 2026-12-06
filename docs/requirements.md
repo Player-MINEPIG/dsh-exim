@@ -37,6 +37,7 @@ Global defaults cover hosted-session creation, the decision model, context rules
 - All four decisions share a model. Follow the bound session by default, using the historical session for its summary, or select a provider and model together. Each task has its own conditions and prompt.
 - Automatic creation and binding applies to unbound, unpaused chats. Manual unbinding pauses the chat until manual binding or resumption. Resumption applies the effective policy to subsequent messages.
 - Grant command access per bot or chat. Migration preserves global grants for existing inheriting chats. Former read-only settings disable automatic creation. Existing read-only bindings stay restricted. Legacy IM query restrictions become tool restrictions.
+- Manage admission rules in each bot’s settings. New rules target that bot automatically. Show shared rules in matching order and label their scope.
 - Separate chat management, bot configuration and global defaults. Distinguish current bindings from new-session settings and reveal relevant controls by task. Inherit both time endpoints together and offer all-day operation. Show duration units and percentages. Save service-wide retention separately under global advanced settings.
 - Keep primary actions and both switch states legible in light and dark themes. Separate the save bar from the form, pad all sides and allow wrapping on narrow screens.
 

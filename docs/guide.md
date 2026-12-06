@@ -30,6 +30,7 @@ Models come from the host catalog for each provider. Use Refresh after catalog c
 Open 群聊机器人 → 机器人配置 and expand an official adapter. This works before the first message. The page manages existing adapter rows in the current profile and uses the DSH plugin manager for enablement. Stop any other receiver for the account before enabling it.
 
 - Leave the secret blank to retain its existing value or environment reference. New credentials entered here are stored in plain text in the profile’s `cordis.patch.yml`. Use a trusted connection and protect the file and backups. Changing the application ID leaves rules and policies with the original account.
+- Expand 接入规则 under the bot to view and edit its rules. New rules target that bot automatically. Editing a shared rule affects all bots.
 - New rules go first. Official IM uses the first match. Enter platform chat and sender IDs one per line, or explicitly select unrestricted access. Removing a rule may allow later rules to match. Wait for tasks and queues to finish before changing admission. Saving rules reloads official IM.
 - Set models, permissions and participation under 机器人策略. Subject overrides take precedence over bot settings, global settings and built-in defaults, in that order. Clear an override to inherit again. Creation parameters affect new sessions only.
 
