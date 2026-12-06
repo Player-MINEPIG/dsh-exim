@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Router } from '../src/router.js'
-import { accounts, changeAccount, updateRules } from '../src/accounts.js'
+import {
+  accounts,
+  changeAccount,
+  moveRule,
+  updateRules,
+} from '../src/accounts.js'
 
 test('chat overrides bot, then global, including false and empty overrides', () => {
   const state = {
@@ -152,4 +157,26 @@ test('default admission can be retried after credentials persist and never dupli
   assert.equal(ctx.im.config.sources.length, 2)
   await changeAccount(ctx, { ...save, previousId: '456' })
   assert.equal(ctx.im.config.sources.length, 2)
+})
+
+test('moving a rule crosses its target in either direction and preserves other rows and expressions', () => {
+  const other = { ...rule, id: 'other', bot: 'lark:app' }
+  const shared = { ...rule, id: 'shared', bot: '*' }
+  const current = [rule, other, shared]
+  const raw = [
+    { ...rule, bot: { __jsExpr: 'process.env.BOT' } },
+    other,
+    { ...shared, extra: true },
+  ]
+  const move = (source, target, previous = current) =>
+    moveRule(raw, current, { source, target, previous })
+  assert.deepEqual(move('group', 'shared'), [other, raw[2], raw[0]])
+  assert.deepEqual(move('shared', 'group'), [raw[2], raw[0], other])
+  assert.throws(() => move('group', 'shared', [other, rule, shared]), /已变化/)
+  assert.throws(
+    () => move('group', 'shared', [rule, other, { ...shared, writable: true }]),
+    /已变化/,
+  )
+  assert.throws(() => move('missing', 'shared'))
+  assert.throws(() => move('group', 'group'))
 })

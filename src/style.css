@@ -218,7 +218,8 @@
 .ex-panel .ex-sections button[aria-pressed='true']:hover {
   background: var(--ink);
 }
-.ex-settings > .ex-grid {
+.ex-settings > .ex-grid,
+.ex-module {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px;
@@ -252,7 +253,8 @@
   font-weight: 500;
 }
 @container (max-width:560px) {
-  .ex-settings > .ex-grid {
+  .ex-settings > .ex-grid,
+  .ex-module {
     padding: 14px;
   }
   .ex-sections button {
@@ -390,8 +392,203 @@
   font-size: 16px;
   margin: 24px 0 8px;
 }
-.ex-rules > details {
-  border-top: 1px solid var(--line);
+.ex-accounts > .ex-card {
+  container-type: inline-size;
+}
+.ex-accounts > .ex-card > summary {
+  font-size: 16px;
+}
+.ex-accounts > .ex-card > details:first-of-type {
+  border-top: 0;
+}
+.ex-accounts > .ex-card > details > summary {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ex-panel .ex-module,
+.ex-panel .ex-accounts .ex-settings {
+  margin: 8px 8px 16px;
+}
+.ex-module .ex-grid {
+  padding: 0;
+  border: 0;
+  font-weight: 500;
+}
+.ex-module .ex-actions {
+  margin: 16px 0 0;
+}
+.ex-module p {
+  font-size: 12px;
+  margin: 12px 0 0;
+}
+.ex-module .ex-order {
+  margin: 0 0 20px;
+}
+.ex-rule-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.ex-rule-list li {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  --rank-width: 44px;
+  --order-color: var(--ink);
+  --rank-gap: 12px;
+}
+.ex-rule > summary {
+  padding-left: calc(8px + var(--rank-width) + var(--rank-gap));
+  min-height: 66px;
+  gap: var(--rank-gap);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ex-rule > summary::before {
+  order: 1;
+}
+.ex-rule-list .ex-rank {
+  position: absolute;
+  top: 11px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: var(--rank-width);
+  height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ex-rule-list button.ex-rank {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.ex-rule-list button.ex-rank::before {
+  content: '';
+  width: 8px;
+  height: 14px;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1.4px) 0 0 /
+    4px 5px;
+}
+.ex-rule-list .ex-origin {
+  background: var(--track);
+  outline: 1px dashed var(--muted);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+.ex-origin button.ex-rank {
+  cursor: grabbing;
+}
+.ex-origin-label {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.ex-drop {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--order-color);
+  pointer-events: none;
+}
+.ex-before {
+  top: -2px;
+}
+.ex-after {
+  bottom: -2px;
+}
+.ex-drop::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--order-color);
+}
+.ex-drop span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 22px);
+  white-space: nowrap;
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 10px;
+  border-radius: var(--radius);
+  background: var(--order-color);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ex-drop b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ex-move-actions {
+  display: flex;
+  gap: 8px;
+  padding: 16px 0 0 calc(8px + var(--rank-width) + var(--rank-gap));
+}
+.ex-rule-title {
+  flex: 1;
+  min-width: 0;
+}
+.ex-rule-title small {
+  display: block;
+  margin-top: 3px;
+}
+.ex-rule-editor {
+  padding: 8px 8px 16px;
+}
+@container (min-width: 480px) {
+  .ex-rule .ex-rule-editor {
+    padding-left: calc(8px + var(--rank-width) + var(--rank-gap));
+  }
+}
+.ex-rule-editor p {
+  margin: 0 0 12px;
+}
+.ex-new-rule {
+  margin-top: 16px;
+}
+.ex-new-rule > summary {
+  width: fit-content;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.ex-panel .ex-new-rule > summary::before {
+  content: '+';
+  width: auto;
+  height: auto;
+  border: 0;
+  margin: 0;
+  transform: none;
+}
+.ex-panel .ex-new-rule[open] > summary::before {
+  content: '−';
+}
+.ex-new-rule[open] .ex-rule-editor {
+  padding-top: 16px;
+}
+.ex-new-rule + button {
+  margin-top: 12px;
 }
 .ex-panel nav {
   overflow-x: auto;

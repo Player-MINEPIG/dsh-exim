@@ -163,7 +163,13 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
       ),
     }
   }
-  const accountActions = ['credentials', 'toggle', 'rule', 'applyDefaultRule']
+  const accountActions = [
+    'credentials',
+    'toggle',
+    'rule',
+    'moveRule',
+    'applyDefaultRule',
+  ]
   async function change(body) {
     const { key, action, values, id, text } = body
     if (action === 'ruleTemplate') {
