@@ -10,6 +10,7 @@ function help(admin) {
     '群聊指令',
     '在群里先 @机器人，再输入指令。',
     '/help 查看可用指令',
+    '/whoami 查看自己的平台发送者 ID',
     '/undo 编号 撤回自己的排队请求，编号见入队回执',
     ...(admin
       ? [
@@ -177,6 +178,13 @@ export class Router {
         command: addressed ? commandOf(message, selfId, alias) : undefined,
       }
       if (m.seq <= s.seen) return
+      if (m.command?.name.toLowerCase() === 'whoami') {
+        if (!s.paused && !s.unavailable)
+          await this.io.reply(s, m, notice('你的平台发送者 ID', m.sender.id))
+        s.seen = m.seq
+        this.save()
+        return
+      }
       if (!s.active && !s.paused && this.config(s).auto) {
         try {
           await this.bind(s, undefined, true)

@@ -66,6 +66,8 @@ test(
     await receive('background detail', false)
     await receive('/stop', true)
     await receive('/help', true)
+    await receive('/whoami', true)
+    assert.equal(sent[2], '【你的平台发送者 ID】\nou_member')
     await receive('question', true)
     assert.match(sent[0], /无此指令权限/)
     assert.match(sent[1], /群聊指令/)

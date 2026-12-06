@@ -144,6 +144,7 @@ function RuleFields({ value, update }) {
         value={value.users}
         set={(v) => update('users', v)}
       />
+      <small>在已允许收发消息的群里 @机器人 发送 /whoami，可查看自己的平台发送者 ID。</small>
       <label>
         接收消息
         <select
