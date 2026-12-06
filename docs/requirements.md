@@ -114,7 +114,7 @@ The Agent can still consult group history during work. Deliver steering instruct
 
 ## Group members and command permissions
 
-QQ and Feishu use the same feedback headings, field order, status labels and commands, with native reply references. Both member roles can use `/help` to see the commands and examples available to them.
+QQ and Feishu use the same feedback headings, field order, status labels and commands, with native reply references. Any member can mention the bot with `/whoami`. The bot replies in the group with the caller’s platform sender ID. This requires no session, model call or command privileges and grants no permissions. Admission and send restrictions still apply. Paused or unavailable chats stay silent. Both command access and admission settings explain how to obtain the ID. Both member roles can use `/help` to see the commands and examples available to them.
 
 The first version has two group membership categories. Official IM admission rules apply to both.
 

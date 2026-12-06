@@ -263,9 +263,9 @@ export function host(ctx, state) {
         content: [{ type: 'text', text: d.content }],
       }),
     async reply(s, m, text) {
-      if (!s.active.writable) return
+      if (s.active ? !s.active.writable : !sourceFor(s.key)?.writable) return
       const result = await im.send(s.key, text, {
-        session: s.active.id,
+        session: s.active?.id,
         quote: m.key,
         operationId: 'exim:ack:' + m.key,
       })

@@ -244,10 +244,29 @@ test('QQ alias only routes real mentions and preserves command authorization', a
   assert.match(f.sent[0], /无此指令权限/)
   assert.deepEqual(f.delivered, [])
 })
+test('whoami returns only the caller ID without starting a session or granting access', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('/whoami admin', 'member_01')
+  assert.ok(!s.active)
+  await f.receive('/stop', 'member_01')
+  await f.receive('/WHOAMI', 'other')
+  assert.equal(f.sent[0], '【你的平台发送者 ID】\nmember_01')
+  assert.match(f.sent[1], /无此指令权限/)
+  assert.equal(f.sent[2], '【你的平台发送者 ID】\nother')
+  assert.deepEqual(f.delivered, [])
+})
+test('whoami respects mentions and paused chats', async () => {
+  const f = fixture()
+  const s = await f.receive('/whoami', 'member', false)
+  s.paused = true
+  await f.receive('/whoami')
+  assert.deepEqual(f.sent, [])
+})
 test('help lists only commands available to this member', async () => {
   const f = fixture({ auto: true, admins: ['admin'] })
   await f.receive('/help', 'member')
   await f.receive('/help', 'admin')
+  assert.ok(f.sent.every((text) => text.includes('/whoami')))
   assert.match(f.sent[0], /\/undo/)
   assert.doesNotMatch(f.sent[0], /\/stop/)
   for (const command of ['help', 'undo', 'status', 'work', 'stop', 'topics'])
@@ -312,4 +331,32 @@ test('decision fallback follows the bound session and summarizes with the ended 
   await f.r.bind(s, 'next')
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(seen, ['old'])
+})
+
+test('unbound identity replies require a writable source and quote the request', async () => {
+  const { host } = await import('../src/host.js')
+  const source = { id: 'group', bot: '*', writable: false }
+  const sent = []
+  const io = host({
+    on() {},
+    tools: { register() {}, guard() {} },
+    im: {
+      config: { sources: [source] },
+      chat: () => ({ source: source.id }),
+      send: (...args) => {
+        sent.push(args)
+        return { status: 'confirmed' }
+      },
+    },
+  }, { subjects: {} })
+  const s = { key: 'qq:1|g' }
+  const m = { key: 'message' }
+  await io.reply(s, m, 'id')
+  source.writable = true
+  await io.reply(s, m, 'id')
+  s.active = { id: 'restricted', writable: false }
+  await io.reply(s, m, 'id')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][2].quote, m.key)
+  assert.equal(sent[0][2].session, undefined)
 })
