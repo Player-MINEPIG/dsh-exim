@@ -10,6 +10,8 @@
 
 搜索复用官方 Web 服务。网页读取限匿名公网 IPv4、标准端口和同源跳转。检索词、网址和生图提示会发送给对应服务。官方看图工具要求关闭本地和内网媒体源。生图需在 profile 补丁的 dsh-exim 配置中设置 imageSettingsPath，指向含 baseUrl、apiKey 的服务端 JSON。imageModel 默认 gpt-image-2.6，使用兼容 images/generations 的 base64 输出。
 
+使用 Magpie 0.9.1 时，在「设置 → Magpie 网关 → 网页搜索」测试搜索，再勾选「将 DSH 网页搜索切换到 Magpie」，等页面显示已启用。测试只验证网关。勾选会修改整个实例的搜索提供方。群聊仍需单独授权搜索。
+
 文件按聊天保存在插件存储目录的 files 下，换绑可继续使用。笔记支持单层 md、txt、csv、json，最多 64 KiB，同名覆盖。每群最多 256 个文件、256 MiB。发送权限允许将本群保存的文件或图片发回本群。网页视频待后续验证。
 
 ## 安装和接入

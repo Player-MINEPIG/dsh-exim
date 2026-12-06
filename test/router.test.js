@@ -199,6 +199,51 @@ test('QQ paragraph commands bypass the model and enforce sender permissions', as
   assert.match(f.sent[1], /无此指令权限/)
   assert.deepEqual(f.delivered, [])
 })
+test('only the answer after tool use reaches the group', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('你觉得呢')
+  await f.r.finish(s, {
+    status: 'done',
+    segments: [
+      { kind: 'text', text: '我翻一下记录。' },
+      { kind: 'tool', name: 'im_history' },
+      { kind: 'reasoning', text: 'private' },
+      { kind: 'text', text: '我选薯泥。' },
+    ],
+  })
+  assert.deepEqual(f.sent, ['我选薯泥。'])
+})
+test('QQ alias only routes real mentions and preserves command authorization', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('hello', 'member', false)
+  s.overrides.qqMentionId = 'groupBot'
+  async function receive(seq, id) {
+    const children = id ? [{ type: 'at', attrs: { type: 'user', id } }] : []
+    children.push({
+      type: 'text',
+      attrs: { content: id ? ' /status' : '@groupBot /status' },
+    })
+    await f.r.receive(
+      {
+        key: 'q' + seq,
+        seq,
+        chat: { key: s.key },
+        sender: { id: 'member' },
+        addressed: false,
+        text: '@groupBot /status',
+        content: { children },
+      },
+      'account',
+    )
+  }
+  await receive(2)
+  await receive(3, 'anotherBot')
+  assert.deepEqual(f.sent, [])
+  await receive(4, 'groupBot')
+  assert.equal(f.sent.length, 1)
+  assert.match(f.sent[0], /无此指令权限/)
+  assert.deepEqual(f.delivered, [])
+})
 test('help lists only commands available to this member', async () => {
   const f = fixture({ auto: true, admins: ['admin'] })
   await f.receive('/help', 'member')
