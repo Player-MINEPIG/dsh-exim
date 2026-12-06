@@ -141,6 +141,8 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 The shared AWS Web instance on port 3080 hosts development trials. Initial setup reuses the two bots' credentials and designated group scopes with fresh subject settings. Test sessions, history, queues and member grants stay in the isolated instance. Stop the previous receiver before switching.
 
+Prefer hot reload for deployments. If a restart is necessary, the operator is authorized to proceed after checking active tasks, queues and other plugins and confirming it is safe. Verify that the instance is healthy and the changes took effect.
+
 QQ and Feishu share multiline command feedback. /help lists commands available to the sender and /status reads current state directly. The dedicated instance disables official session commands. Reuse is limited to hosted binding history for this subject. The UI explains the limitation for ordinary Web sessions.
 
 The development build defaults to manual activation and waits for tasks and queued requests to clear before rebinding. Work triggers, summary input and context limits follow the provisional choices in the [guide](guide.md). Exact token budgeting and future tool extensions remain open. See [verification](acceptance.md) for permissions after Web restore.
