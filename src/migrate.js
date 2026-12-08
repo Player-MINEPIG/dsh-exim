@@ -52,4 +52,13 @@ export function migrate(state) {
     if (global.admins.length && !priorBots[id]?.admins && !s.overrides.admins)
       s.overrides.admins = [...global.admins]
   }
+  if (!state.splitPermissions) {
+    for (const layer of [
+      ...Object.values(bots),
+      ...Object.values(state.subjects).map((s) => s.overrides),
+    ]) {
+      if (layer.admins && !layer.workers) layer.workers = [...layer.admins]
+    }
+    state.splitPermissions = true
+  }
 }

@@ -86,7 +86,7 @@ test('pending commands stay silent, activation excludes previous messages and en
   assert.equal(s.history[0].id, 'old')
 })
 test('only the dispatcher steers, only the sender withdraws, commands stay out of the agent', async () => {
-  const f = fixture({ auto: true, admins: ['a', 'c'] })
+  const f = fixture({ auto: true, admins: ['a', 'c'], workers: ['a'] })
   const s = await f.receive('/work investigate')
   await f.receive('adjust')
   assert.equal(f.delivered[1].mode, 'steer')
@@ -263,7 +263,7 @@ test('whoami respects mentions and paused chats', async () => {
   assert.deepEqual(f.sent, [])
 })
 test('help lists only commands available to this member', async () => {
-  const f = fixture({ auto: true, admins: ['admin'] })
+  const f = fixture({ auto: true, admins: ['admin'], workers: ['admin'] })
   await f.receive('/help', 'member')
   await f.receive('/help', 'admin')
   assert.ok(f.sent.every((text) => text.includes('/whoami')))
@@ -337,18 +337,21 @@ test('unbound identity replies require a writable source and quote the request',
   const { host } = await import('../src/host.js')
   const source = { id: 'group', bot: '*', writable: false }
   const sent = []
-  const io = host({
-    on() {},
-    tools: { register() {}, guard() {} },
-    im: {
-      config: { sources: [source] },
-      chat: () => ({ source: source.id }),
-      send: (...args) => {
-        sent.push(args)
-        return { status: 'confirmed' }
+  const io = host(
+    {
+      on() {},
+      tools: { register() {}, guard() {} },
+      im: {
+        config: { sources: [source] },
+        chat: () => ({ source: source.id }),
+        send: (...args) => {
+          sent.push(args)
+          return { status: 'confirmed' }
+        },
       },
     },
-  }, { subjects: {} })
+    { subjects: {} },
+  )
   const s = { key: 'qq:1|g' }
   const m = { key: 'message' }
   await io.reply(s, m, 'id')
@@ -359,4 +362,126 @@ test('unbound identity replies require a writable source and quote the request',
   assert.equal(sent.length, 1)
   assert.equal(sent[0][2].quote, m.key)
   assert.equal(sent[0][2].session, undefined)
+})
+
+test('bot and chat blocks combine before binding, commands, context and queue dispatch', async () => {
+  const f = fixture({ auto: true, admins: ['a'], workers: ['a'] })
+  const bot = { blocked: ['a'] }
+  f.state.bots = { 'qq:1': bot }
+  const s = await f.receive('/whoami')
+  assert.equal(s.active, null)
+  s.overrides.blocked = ['b']
+  await f.receive('/work ignored')
+  await f.receive('ignored', 'b', false)
+  await f.receive('allowed', 'c')
+  await f.receive('queued', 'd')
+  bot.blocked.push('d')
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.equal(f.delivered.length, 1)
+  assert.doesNotMatch(f.delivered[0].content, /ignored/)
+  assert.equal(s.queue.length, 0)
+  bot.blockedChats = [s.key]
+  await f.receive('/whoami', 'c')
+  assert.equal(f.sent.length, 2)
+})
+test('command and work grants are independent and queued work is rechecked', async () => {
+  const f = fixture({ auto: true, admins: ['a', 'c'], workers: ['b', 'c'] })
+  const s = await f.receive('/help')
+  assert.doesNotMatch(f.sent.at(-1), /\/work/)
+  await f.receive('/work denied')
+  await f.receive('/work denied', 'b')
+  assert.equal(f.delivered.length, 0)
+  await f.receive('chat', 'b')
+  await f.r.onTool(s, 3)
+  assert.equal(s.task.work, true)
+  await f.receive('/work queued', 'c')
+  s.overrides.workers = []
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.equal(f.delivered.length, 1)
+  assert.match(f.sent.at(-1), /权限已变更/)
+})
+test('unauthorized escalation steers once, suppresses the result and explains even on cancellation', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('chat')
+  await f.r.onTool(s, 2)
+  assert.equal(f.delivered.length, 1)
+  await Promise.all([f.r.onTool(s, 3), f.r.onTool(s, 4)])
+  assert.equal(f.delivered.length, 2)
+  assert.equal(f.delivered[1].mode, 'steer')
+  assert.match(f.delivered[1].content, /终止/)
+  assert.equal(s.task.denied, true)
+  let stopped = 0
+  f.io.busy = () => true
+  f.io.stop = async () => stopped++
+  f.advance(30001)
+  await f.r.tick(s)
+  assert.equal(stopped, 1)
+  await f.r.finish(s, {
+    status: 'cancelled',
+    segments: [{ kind: 'text', text: 'unsafe result' }],
+  })
+  assert.match(f.sent[0], /没有任务权限/)
+  assert.doesNotMatch(f.sent[0], /unsafe result/)
+  assert.equal(s.task, null)
+})
+test('proactive replies use the selected sender and failed steering stops the session', async () => {
+  const f = fixture({
+    auto: true,
+    join: true,
+    batch: 1,
+    joinMin: 1,
+    start: '00:00',
+    end: '00:00',
+  })
+  f.io.judge = async () => ({ join: true, seq: 1 })
+  const s = await f.receive('discussion', 'b', false)
+  await f.r.decisions.get(s.key)
+  assert.equal(s.task.sender, 'b')
+  let stopped = false
+  f.io.deliver = async () => {
+    throw Error('offline')
+  }
+  f.io.stop = async () => {
+    stopped = true
+  }
+  await f.r.onTool(s, 3)
+  assert.equal(stopped, true)
+})
+
+test('host denies further tools during termination and restores access for later turns', async () => {
+  const { host } = await import('../src/host.js')
+  let guard
+  const s = {
+    key: 'qq:1|g',
+    history: [],
+    active: { id: 'session', tools: ['im_history'] },
+    task: { sender: 'a' },
+  }
+  const state = { subjects: { [s.key]: s } }
+  host(
+    {
+      on() {},
+      agents: { get() {} },
+      im: { sessions: { of() {} } },
+      tools: {
+        register() {},
+        guard(fn) {
+          guard = fn
+        },
+      },
+    },
+    state,
+  )
+  const call = {
+    agent: { session: { id: 'session' } },
+    name: 'im_history',
+    arguments: {},
+  }
+  assert.equal(guard(call), undefined)
+  s.task.denied = true
+  assert.match(guard(call), /permissions/)
+  s.task = null
+  assert.equal(guard(call), undefined)
 })

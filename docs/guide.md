@@ -37,7 +37,11 @@ Open 群聊机器人 → 机器人配置 and expand an official adapter. This wo
 
 ## In the group
 
-Mention the bot first. QQ and Feishu share multiline text and native reply references. Send `/help` for commands available to the sender. Everyone can use `/whoami` to see their own platform sender ID and withdraw their own queued request with `/undo ID`. Authorized members can also use `/status`, `/stop`, `/work task`, `/topics`, `/topics movies|music` and `/topics -`. The plugin intercepts unknown and built-in official commands.
+Under 任务与成员 enter one platform sender ID per line. Command access enables management. Work access allows chat to enter work mode. Starting `/work task` requires both. Upgrade copies command grants to work grants once. Manage them independently thereafter. Chats can override either grant list.
+
+Sender blocks apply at both bot and chat level. To block a whole chat, paste its full card key into the bot’s 聊天黑名单. Blocks override grants. The commands below apply to unblocked users. Official history remains queryable. If an unauthorized conversation reaches the work threshold, the bot receives a stop prompt and explains the denial. Earlier tool actions are not rolled back.
+
+Mention the bot first. QQ and Feishu share multiline text and native reply references. Send `/help` for commands available to the sender. Everyone can use `/whoami` to see their own platform sender ID and withdraw their own queued request with `/undo ID`. Authorized members can also use `/status`, `/stop`, `/topics`, `/topics movies|music` and `/topics -`. The plugin intercepts unknown and built-in official commands.
 
 The third tool call starts work mode by default. Further mentions from the dispatcher steer the task. Other requests wait for completion. Without a dispatcher all requests queue. User interactions continue overnight. Proactive checks run on batches or timers, defer while busy and check the window again before sending. QQ controls proactive quotas, passive reply deadlines and ordinary group events. Check the group for failed or uncertain receipts.
 

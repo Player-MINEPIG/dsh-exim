@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
 import { safeTools } from './catalog.js'
-import { routes } from './settings.js'
+import { isBlocked, routes } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
@@ -104,6 +104,8 @@ export function host(ctx, state) {
     if (
       !s ||
       s.unavailable ||
+      s.task?.denied ||
+      isBlocked(state, s, s.task?.sender) ||
       !safeTools.includes(exec.name) ||
       !s.active.tools.includes(exec.name)
     )

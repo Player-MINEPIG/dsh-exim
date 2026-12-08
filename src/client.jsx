@@ -69,6 +69,9 @@ const labels = {
   topicMode: '选题方式',
   topics: '候选话题',
   admins: '指令授权成员',
+  workers: '任务授权成员',
+  blocked: '成员黑名单',
+  blockedChats: '聊天黑名单',
   qqMentionId: '本群机器人的提及 ID',
   workTools: '自动进入工作状态的工具调用次数',
   start: '主动发言时段',
@@ -88,7 +91,13 @@ const hints = {
   qqMentionId:
     '全量消息模式下，若 @ 被当作普通消息，填写官方消息中 @ 本机器人的平台 ID。留空沿用适配器识别。',
   admins:
-    '请成员在群里 @机器人 发送 /whoami，将回复中的平台发送者 ID 填在这里，每行一个。仅授权成员可管理话题、指定工作模式和停止任务。',
+    '请成员在群里 @机器人 发送 /whoami，将回复中的平台发送者 ID 填在这里，每行一个。可查看状态、管理话题和停止任务。/work 还需要任务权限。',
+  workers:
+    '每行一个发送者 ID。允许普通对话转入工作状态。未授权时会要求模型终止任务并说明原因。',
+  blocked:
+    '每行一个发送者 ID。机器人和本聊天的黑名单同时生效，优先于授权。忽略消息、提及和指令。',
+  blockedChats:
+    '每行一个完整聊天标识（如 qq:123|group:456）。屏蔽该聊天的消息和主动发言。',
   workTools:
     '单次任务达到该次数后进入工作状态。派发者可继续调整，其他请求排队。',
   summary: '换绑也会结束旧绑定。关闭后仍可从绑定历史手动生成摘要。',
@@ -401,21 +410,26 @@ function Settings({ data, s, bot, run, retention = false }) {
   }
   function row(keys, title, control, hint, wide = false) {
     const own = keys.some((k) => Object.hasOwn(values, k))
-    const source = retention
-      ? '整个 IM 服务'
-      : own
-        ? s
-          ? '聊天覆盖'
-          : bot
-            ? '机器人覆盖'
-            : '全局设置'
-        : keys.some((k) => Object.hasOwn(parentBot ?? {}, k))
-          ? '继承机器人'
-          : keys[0] === 'admins'
-            ? '未授权'
-            : scoped
-              ? '继承全局'
-              : '内置默认'
+    const blockList = ['blocked', 'blockedChats'].includes(keys[0])
+    const source = blockList
+      ? own
+        ? '本级名单'
+        : '本级未屏蔽'
+      : retention
+        ? '整个 IM 服务'
+        : own
+          ? s
+            ? '聊天覆盖'
+            : bot
+              ? '机器人覆盖'
+              : '全局设置'
+          : keys.some((k) => Object.hasOwn(parentBot ?? {}, k))
+            ? '继承机器人'
+            : ['admins', 'workers'].includes(keys[0])
+              ? '未授权'
+              : scoped
+                ? '继承全局'
+                : '内置默认'
     return (
       <div className={'ex-row' + (wide ? ' ex-wide' : '')} key={keys[0]}>
         <div className="ex-label">{title}</div>
@@ -423,7 +437,7 @@ function Settings({ data, s, bot, run, retention = false }) {
           {source}
           {own && !retention && (
             <button onClick={() => reset(keys)}>
-              {scoped ? '恢复继承' : '恢复默认'}
+              {blockList ? '清空本级' : scoped ? '恢复继承' : '恢复默认'}
             </button>
           )}
         </small>
@@ -440,7 +454,7 @@ function Settings({ data, s, bot, run, retention = false }) {
         field={k}
         effective={effective}
         data={data}
-        value={effective[k]}
+        value={k === 'blocked' ? (values.blocked ?? []) : effective[k]}
         set={(v) => update({ [k]: v })}
       />,
       hints[k],
@@ -554,10 +568,20 @@ function Settings({ data, s, bot, run, retention = false }) {
                 {field('workTools')}
                 {s?.key.startsWith('qq:') && field('qqMentionId')}
                 {scoped ? (
-                  field('admins')
+                  <>
+                    {field('admins')}
+                    {field('workers')}
+                    {field('blocked')}
+                    {s && !!parentBot?.blocked?.length && (
+                      <small>
+                        机器人已屏蔽 · {parentBot.blocked.join('、')}
+                      </small>
+                    )}
+                    {bot && !s && field('blockedChats')}
+                  </>
                 ) : (
                   <p>
-                    请在机器人或聊天中授权指令成员，避免不同平台共用成员 ID。
+                    请在机器人或聊天中设置成员权限，避免不同平台共用成员 ID。
                   </p>
                 )}
               </div>
