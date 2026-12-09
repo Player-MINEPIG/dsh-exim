@@ -61,6 +61,7 @@ const labels = {
   limit: '自动附带的历史消息上限',
   budget: '背景字符上限',
   batch: '累计多少条新消息后判断接话',
+  receiveSeconds: '唤起后保持接收时长',
   activeSeconds: '有新消息时的检查间隔',
   idleSeconds: '无新消息时的开题检查间隔',
   method: '开题判断',
@@ -85,6 +86,8 @@ const hints = {
   tools:
     '按能力授权，新建会话时生效。发送附件可以将本聊天保存的文件发到群里。搜索与生图会向配置的服务发送请求。',
   limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
+  receiveSeconds:
+    '设为 0 关闭。群聊 @、主动接话或开题后，普通消息等当前回复结束后合并处理。机器人可引用一条、继续话题或保持沉默。需允许接收普通群消息。',
   filter: '从近期消息中挑选与本轮有关的内容。',
   join: '发现适合参与的讨论时回复，无需有人 @ 机器人。',
   open: '定时检查时，如果没有合适的讨论，可以主动发起话题。',
@@ -522,6 +525,7 @@ function Settings({ data, s, bot, run, retention = false }) {
           {section === '发言策略' && (
             <>
               <div className="ex-grid">
+                {field('receiveSeconds')}
                 {field('join')}
                 {field('open')}
                 {(effective.join || effective.open) && (
@@ -932,12 +936,16 @@ function Panel({ open }) {
                         {s.lastOrdinary
                           ? new Date(s.lastOrdinary).toLocaleString()
                           : '暂无记录'}{' '}
-                        · 待选背景 {s.pendingCount ?? 0} 条
+                        · 待选背景 {s.pendingCount ?? 0} 条 · 待接收{' '}
+                        {s.receivingCount ?? 0} 条
+                        {s.receivingUntil &&
+                          ' · 保持接收至 ' +
+                            new Date(s.receivingUntil).toLocaleTimeString()}
                       </p>
                       {s.key.startsWith('qq:') && s.key.includes('|group:') && (
                         <small>
-                          普通消息随下一轮对话进入背景。若只收到 @，请在手机 QQ
-                          群内允许机器人获取全部消息，并在接入规则中保存全部消息。接话还需允许发言并通过模型判断。
+                          若只收到 @，请在手机 QQ
+                          群内允许机器人获取全部消息，并在接入规则中保存全部消息。保持接收期间无需另开主动接话。
                         </small>
                       )}
                       <div className="ex-session">

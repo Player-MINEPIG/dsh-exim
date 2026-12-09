@@ -182,7 +182,7 @@ try {
   await api({
     action: 'botSettings',
     key: 'qq:123',
-    values: { admins: ['admin'] },
+    values: { admins: ['admin'], workers: ['admin'] },
   })
   await api({
     action: 'toggle',
@@ -268,9 +268,17 @@ try {
     )
   await ordinary('选了薄荷绿的围巾')
   await until(async () => (await subject()).pendingCount === 1)
-  await api({ action: 'settings', key, values: { qqMentionId: 'groupBot' } })
+  await api({
+    action: 'settings',
+    key,
+    values: { qqMentionId: 'groupBot', receiveSeconds: 60 },
+  })
   await ordinary('<@groupBot> 围巾搭吗')
   await until(async () => (await fixture('sent')).includes('薄荷绿很搭'))
+  await ordinary('背景暗号青竹')
+  await until(async () => (await fixture('sent')).includes('暗号是青竹'))
+  assert.equal((await fixture('references'))['暗号是青竹'], 'REFIDX_chosen')
+  await until(async () => !(await subject()).task)
   await api({
     action: 'settings',
     key,

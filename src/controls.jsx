@@ -11,6 +11,7 @@ const milliseconds = [
   ...seconds.map(([name, n]) => [name, n * 1000]),
 ]
 export const durations = [
+  'receiveSeconds',
   'activeSeconds',
   'idleSeconds',
   'cooldownSeconds',

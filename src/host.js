@@ -273,8 +273,7 @@ export function host(ctx, state) {
       })
       if (result.status !== 'confirmed') s.error = '指令或队列回执未确认'
     },
-    async publish(s, text) {
-      const key = s.task.trigger
+    async publish(s, text, key = s.task.trigger) {
       const result = await im.send(s.key, text, {
         session: s.active.id,
         operationId: 'exim:result:' + s.task.id,

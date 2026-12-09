@@ -100,11 +100,18 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
         const admitted = await io.restore(s)
         if (s.unavailable) delete s.error
         s.unavailable = false
+        if (admitted && s.task?.receivingThrough) {
+          const end = s.receiving?.indexOf(s.task.receivingThrough) ?? -1
+          if (end >= 0) s.receiving.splice(0, end + 1)
+          delete s.task.receivingThrough
+        }
         if (s.task && !io.busy(s.active.id)) {
           if (admitted) {
             s.queue = s.queue.filter((q) => q.key !== s.task.id)
-            s.pending = []
-            s.checked = 0
+            if (!s.task.quotes) {
+              s.pending = []
+              s.checked = 0
+            }
           }
           s.error = '上次任务中断，请核对会话记录'
           s.task = null
@@ -153,6 +160,10 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
           paused: !!s.paused,
           canSend: io.writable(s.key),
           lastOrdinary: s.lastOrdinary,
+          receivingUntil: router.listening(s, router.config(s))
+            ? s.wake.at + router.config(s).receiveSeconds * 1000
+            : null,
+          receivingCount: s.receiving?.length ?? 0,
           pendingCount: router.messages(s).length,
           task: s.task,
           error: s.error,
