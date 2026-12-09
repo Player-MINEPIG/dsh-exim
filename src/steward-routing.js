@@ -13,7 +13,7 @@ export async function loadStewardRoute(load = () => import('@dsh-task/task-syste
 
 /** This fallback can only refuse routing; it never grants central access. */
 function declaredOwner(ctx, event) {
-  const declarations = [...(ctx.get('loader')?.entries() ?? [])]
+  const declarations = [...(ctx.get('loader', false)?.entries() ?? [])]
     .filter((entry) => entry.options.name === '@dsh-task/task-system/plugin')
     .map((entry) => entry.options.config?.stewardImBindings)
     .filter(Array.isArray)

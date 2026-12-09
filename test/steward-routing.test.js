@@ -44,9 +44,11 @@ test('actual Feishu messages keep owner routing across both listener orders and 
   const [received] = await decodeEvent(bot, { header: { event_type: 'im.message.receive_v1', event_id: 'fixture' }, event: { sender: { sender_id: { open_id: 'ou_owner' }, sender_type: 'user' }, message: { message_id: 'msg-owner', chat_id: 'oc_private', chat_type: 'p2p', message_type: 'text', content: JSON.stringify({ text: '/history' }), create_time: String(Date.now()) } } })
   const source = { id: 'owner-source', writable: true }
   // dsh-im draftOf preserves these decoder identities and adds the admitted source.
-  const message = { ...received.message, key: bot.id + '|' + received.message.id, chat: { ref: received.message.chat, source: source.id }, sender: { ...received.message.sender, self: received.message.sender.id === bot.selfId }, text: toText(received.message.content), command: { name: 'history' } }
+  const message = { ...received.message, key: bot.id + '|' + received.message.id, chat: { ref: received.message.chat, source: source.id }, sender: { ...received.message.sender, self: received.message.sender.id === bot.selfId }, text: toText(received.message.content) }
   const realBinding = { sourceId: source.id, userId: message.sender.id, chatId: message.chat.ref.id }
   assert.equal(message.chat.ref.type, 'direct')
+  assert.equal(message.command, undefined)
+  assert.equal(message.content.children[0].type, 'p')
   for (const eximFirst of [true, false]) {
     const ctx = new Context(), replies = []
     let ordinary = 0
@@ -73,4 +75,22 @@ test('actual Feishu messages keep owner routing across both listener orders and 
       assert.equal(result.by, 'dsh-exim'); assert.equal(ordinary, 1)
     } finally { await ctx.fiber.dispose() }
   }
+})
+
+
+test('a real inactive Loader declaration refuses ordinary routing without granting access', {
+  skip: !process.env.EXIM_IM_PACKAGES,
+}, async () => {
+  const {join}=await import('node:path')
+  const {Context}=await import(join(process.env.EXIM_IM_PACKAGES,'cordis/lib/index.js'))
+  const ctx=new Context();let release
+  const pending=new Promise(resolve=>release=resolve)
+  const loader=ctx.plugin({name:'loading-loader-fixture',apply(scope){scope.reflect.provide('loader',{entries:()=>[{options:{name:'@dsh-task/task-system/plugin',config:{stewardImBindings:[binding]}}}]});return pending}})
+  await new Promise(resolve=>setTimeout(resolve,0))
+  try {
+    assert.equal(ctx.get('loader'),undefined);assert.ok(ctx.get('loader',false))
+    const f=fixture();const result=await routeStewardOwner(ctx,f.event,undefined)
+    assert.equal(result.by,'central-steward-unavailable');assert.equal(f.replies.length,1)
+    f.event.message.sender.id='other';assert.equal(await routeStewardOwner(ctx,f.event,undefined),undefined)
+  } finally {release();await loader.await();await ctx.fiber.dispose()}
 })
