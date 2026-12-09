@@ -46,3 +46,18 @@ test('migration retains scoped restrictions and existing grants without granting
   migrate(state)
   assert.deepEqual(state, copy)
 })
+
+test('copy legacy command grants once and respect subsequent independent edits', () => {
+  const state = {
+    global: {},
+    bots: { 'qq:1': { admins: ['a'] } },
+    subjects: { g: { key: 'qq:1|g', overrides: { admins: [] } } },
+  }
+  migrate(state)
+  assert.deepEqual(state.bots['qq:1'].workers, ['a'])
+  assert.deepEqual(state.subjects.g.overrides.workers, [])
+  delete state.subjects.g.overrides.workers
+  state.bots['qq:1'].admins.push('b')
+  migrate(state)
+  assert.deepEqual(new Router(state).config(state.subjects.g).workers, ['a'])
+})

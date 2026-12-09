@@ -38,6 +38,9 @@ export const defaults = {
   topicMode: 'free',
   topics: [],
   admins: [],
+  workers: [],
+  blocked: [],
+  blockedChats: [],
   qqMentionId: '',
   workTools: 3,
   start: '08:00',
@@ -124,6 +127,15 @@ export function background(messages, trigger, settings) {
 
 export function botOf(key) {
   return key?.includes('|') ? key.split('|', 1)[0] : ''
+}
+
+export function isBlocked(state, s, sender) {
+  const bot = state.bots?.[botOf(s.key)]
+  return !!(
+    bot?.blockedChats?.includes(s.key) ||
+    bot?.blocked?.includes(sender) ||
+    s.overrides?.blocked?.includes(sender)
+  )
 }
 
 export function routes(c, active) {

@@ -39,6 +39,7 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
     })
     fs.renameSync(file + '.tmp', file)
   }
+  save()
   const io = host(ctx, state)
   const router = new Router(state, io, save)
   const files = registerFiles(ctx, storageDir, io.subject)
@@ -63,14 +64,17 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
   )
   ctx.on('im/before-send', async (out, next) => {
     const s = io.subject(out.options.session)
+    const ack = out.options.operationId?.startsWith('exim:ack:')
     if (
       s &&
       (out.chat !== s.key ||
         !io.writable(s.key) ||
         !s.active.writable ||
-        (s.task?.auto &&
-          !out.options.operationId?.startsWith('exim:ack:') &&
-          !allowed(router.config(s), Date.now())))
+        router.blocked(s, ack ? undefined : s.task?.sender) ||
+        (!ack &&
+          s.task?.denied &&
+          out.options.operationId !== 'exim:result:' + s.task.id) ||
+        (!ack && s.task?.auto && !allowed(router.config(s), Date.now())))
     ) {
       out.drop = 'Chat policy'
       return
@@ -80,14 +84,10 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
   ctx.on('im/activity', (activity, change) => {
     const s = io.subject(activity.session.sessionId)
     if (!s?.task) return
-    if (
-      change === 'tool' &&
-      activity.segments.filter((x) => x.kind === 'tool').length >=
-        router.config(s).workTools
-    ) {
-      s.task.work = true
-      save()
-    }
+    if (change === 'tool')
+      router
+        .onTool(s, activity.segments.filter((x) => x.kind === 'tool').length)
+        .catch(() => failed(s))
     if (change === 'end')
       router
         .serial(s.key, () => router.finish(s, activity))

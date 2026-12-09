@@ -114,16 +114,19 @@ The Agent can still consult group history during work. Deliver steering instruct
 
 ## Group members and command permissions
 
-QQ and Feishu use the same feedback headings, field order, status labels and commands, with native reply references. Any member can mention the bot with `/whoami`. The bot replies in the group with the caller’s platform sender ID. This requires no session, model call or command privileges and grants no permissions. Admission and send restrictions still apply. Paused or unavailable chats stay silent. Both command access and admission settings explain how to obtain the ID. Both member roles can use `/help` to see the commands and examples available to them.
+Official IM admission applies first. A bot can block an entire chat by its full key. Bot and chat sender blocks combine and take precedence over grants. Blocked messages cannot trigger binding, commands, queuing, proactive replies or background injection. Blocked chats cannot start topics. Official IM history may still retain these messages and expose them through history tools.
 
-The first version has two group membership categories. Official IM admission rules apply to both.
+Unblocked members can chat, use `/help` for available commands and withdraw their own queued requests with `/undo ID`. Mentioning the bot with `/whoami` returns the caller’s platform sender ID without binding, model use or new privileges. Paused or unavailable chats stay silent. QQ and Feishu share feedback conventions and native reply references.
 
-| Member | Allowed actions |
+Configure two independent grants per bot, with per-chat overrides for each list. Upgrade copies existing command lists to work lists once. New lists default to empty.
+
+| Grant | Actions |
 |---|---|
-| Regular member | Chat, mention the bot to request work, steer a task they assigned and withdraw their own pending requests. |
-| Command-enabled member | All regular actions plus restricted commands, such as selecting work mode for one task, managing candidate topics and stopping the current task. |
+| Commands | Check status, manage topics and stop the current task |
+| Work | Let a conversation enter work mode and steer work as its requester |
+| Both | Also start work directly with `/work`. Recheck both grants at dispatch |
 
-Both groups can use the self-service command to withdraw their own pending requests. Command access does not confer requester status. Ordinary mentions from other members still queue during work. A requester steering a task by mention must also satisfy the permission check for any restricted command.
+Proactive replies use the selected message sender. Bot-initiated topics have no member requester. At the tool threshold, if the requester lacks work access, send one steering prompt to end the task and deny further tool calls. Ask the host to stop if delivery fails or the task is still running after 30 seconds. On completion, send the permission explanation where allowed and discard the original result. Operations already started may still take effect.
 
 ## Management interface
 
