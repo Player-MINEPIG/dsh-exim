@@ -64,3 +64,5 @@ node verification/smoke.mjs /path/to/test-env
 ```
 
 Without the second variable the Feishu decoder test skips. The smoke test creates a fresh profile, runs real DSH Web, official IM and QQ decoding with a local model fixture and loopback HTTP transport. It checks management authentication, silent discovery, authorization, queuing, withdrawal, replies, rebinding, summary editing, retention, restart and positive and negative tool calls. Also open the card from the Web sidebar, edit and clear an override, save and open the bound session to inspect its messages. The test directory remains available for inspection.
+
+Owner private chats explicitly bound to the central steward are handled by the task plugin. The route remains separate from ordinary conversations across IM reloads. Unavailable dependencies produce an explicit response without starting an ordinary session. Groups and unbound sources keep their existing rules.
