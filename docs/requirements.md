@@ -98,7 +98,9 @@ User-initiated interactions remain available around the clock. Handle nighttime 
 
 ### Keep receiving after activation
 
-Groups can override the global or bot duration. Zero seconds disables this by default. Direct chats are unaffected. The timer starts when a mention, proactive reply or new topic is delivered. A steering mention refreshes it. Ordinary messages and replies to batches do not extend it.
+The global default enables a five-minute initial window. Renewal on new messages is also enabled by default, with a one-minute duration. Bots and groups can override each switch and duration independently. An initial duration of zero also disables the window. Direct chats are unaffected.
+
+The timer starts when a mention, proactive reply or new topic is delivered. A steering mention restarts it. With renewal enabled, an ordinary message or queued request during the window moves the deadline to the later of its existing value and arrival time plus the renewal duration. Durations do not stack. Bot replies, blocked messages and management commands do not renew the window. Ordinary messages cannot reopen an expired window on their own.
 
 Suspend normal join and topic checks during the window. Collect ordinary messages per group, including during work. Once the previous reply ends and the session is idle, combine them chronologically as background under the message, character and block limits. Process accepted messages even if the window has since expired. Later arrivals form the next batch.
 

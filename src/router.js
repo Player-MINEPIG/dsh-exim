@@ -256,13 +256,22 @@ export class Router {
       this.save()
     })
   }
-  listening(s, c) {
-    return (
-      !s.direct &&
-      c.receiveSeconds > 0 &&
-      !!s.wake &&
-      this.now() - s.wake.at < c.receiveSeconds * 1000
+  receivingUntil(s, c = this.config(s)) {
+    if (s.direct || !s.wake || !c.receiveEnabled || !c.receiveSeconds)
+      return null
+    const until = Math.max(
+      s.wake.at + c.receiveSeconds * 1000,
+      c.extendReceive ? (s.wake.extendedUntil ?? 0) : 0,
     )
+    return this.now() < until ? until : null
+  }
+  wake(s, c, sender, auto) {
+    if (s.direct || !c.receiveEnabled || !c.receiveSeconds) {
+      delete s.wake
+      return
+    }
+    const extendedUntil = c.extendReceive ? s.wake?.extendedUntil : undefined
+    s.wake = { at: this.now(), sender, auto, extendedUntil }
   }
   async continueDiscussion(s, c) {
     const messages = this.messages(s, s.receiving)
@@ -378,7 +387,12 @@ export class Router {
         return reply(notice('无任务权限', '/work 需要指令和任务两项授权。'))
       work = true
     }
-    const listening = this.listening(s, c)
+    const listening = !!this.receivingUntil(s, c)
+    if (listening && c.extendReceive)
+      s.wake.extendedUntil = Math.max(
+        s.wake.extendedUntil ?? 0,
+        this.now() + c.extendReceiveSeconds * 1000,
+      )
     if (m.addressed || work) {
       const owner = listening && s.wake.sender === sender
       if (
@@ -394,7 +408,7 @@ export class Router {
           content: m.text,
         })
         if (listening) {
-          s.wake = { at: this.now(), sender, auto: false }
+          this.wake(s, c, sender, false)
           s.task.sender = sender
           s.task.auto = false
         }
@@ -491,7 +505,7 @@ export class Router {
     const mode =
       !task.auto &&
       !s.queue.length &&
-      this.listening(s, current) &&
+      this.receivingUntil(s, current) &&
       s.wake.sender === m?.sender.id
         ? 'steer'
         : 'followup'
@@ -513,9 +527,7 @@ export class Router {
         ...(m && !m.expired && { trigger: m }),
       },
     )
-    if (!s.direct && current.receiveSeconds > 0)
-      s.wake = { at: this.now(), sender: m?.sender.id, auto: !!task.auto }
-    else delete s.wake
+    this.wake(s, current, m?.sender.id, !!task.auto)
     s.pending = []
     s.checked = 0
     s.lastCheck = this.now()
@@ -570,7 +582,7 @@ export class Router {
       now = this.now()
     if (
       s.receiving?.length ||
-      this.listening(s, c) ||
+      this.receivingUntil(s, c) ||
       this.blocked(s) ||
       (!c.join && !c.open) ||
       this.decisions.has(s.key) ||
@@ -599,7 +611,7 @@ export class Router {
           if (
             !plan ||
             s.receiving?.length ||
-            this.listening(s, this.config(s)) ||
+            this.receivingUntil(s) ||
             s.active !== binding ||
             s.task ||
             s.queue.length ||

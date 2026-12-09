@@ -160,9 +160,7 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
           paused: !!s.paused,
           canSend: io.writable(s.key),
           lastOrdinary: s.lastOrdinary,
-          receivingUntil: router.listening(s, router.config(s))
-            ? s.wake.at + router.config(s).receiveSeconds * 1000
-            : null,
+          receivingUntil: router.receivingUntil(s),
           receivingCount: s.receiving?.length ?? 0,
           pendingCount: router.messages(s).length,
           task: s.task,

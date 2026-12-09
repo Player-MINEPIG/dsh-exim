@@ -61,7 +61,10 @@ const labels = {
   limit: '自动附带的历史消息上限',
   budget: '背景字符上限',
   batch: '累计多少条新消息后判断接话',
-  receiveSeconds: '唤起后保持接收时长',
+  receiveEnabled: '唤起后保持接收',
+  receiveSeconds: '初始保持时长',
+  extendReceive: '收到新消息时延长接收',
+  extendReceiveSeconds: '新消息后至少保持',
   activeSeconds: '有新消息时的检查间隔',
   idleSeconds: '无新消息时的开题检查间隔',
   method: '开题判断',
@@ -86,8 +89,11 @@ const hints = {
   tools:
     '按能力授权，新建会话时生效。发送附件可以将本聊天保存的文件发到群里。搜索与生图会向配置的服务发送请求。',
   limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
-  receiveSeconds:
-    '设为 0 关闭。群聊 @、主动接话或开题后，普通消息等当前回复结束后合并处理。机器人可引用一条、继续话题或保持沉默。需允许接收普通群消息。',
+  extendReceiveSeconds:
+    '从最新消息到达时算起。原截止时间更晚时保留原时间，多条消息不累加。',
+  receiveSeconds: '设为 0 也可关闭保持接收。',
+  receiveEnabled:
+    '群聊 @、主动接话或开题后，普通消息等当前回复结束后合并处理。机器人可引用一条、继续话题或保持沉默。需允许接收普通群消息。',
   filter: '从近期消息中挑选与本轮有关的内容。',
   join: '发现适合参与的讨论时回复，无需有人 @ 机器人。',
   open: '定时检查时，如果没有合适的讨论，可以主动发起话题。',
@@ -525,7 +531,14 @@ function Settings({ data, s, bot, run, retention = false }) {
           {section === '发言策略' && (
             <>
               <div className="ex-grid">
-                {field('receiveSeconds')}
+                {field('receiveEnabled')}
+                {effective.receiveEnabled && (
+                  <>
+                    {field('receiveSeconds')}
+                    {field('extendReceive')}
+                    {effective.extendReceive && field('extendReceiveSeconds')}
+                  </>
+                )}
                 {field('join')}
                 {field('open')}
                 {(effective.join || effective.open) && (

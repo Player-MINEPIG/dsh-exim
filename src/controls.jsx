@@ -12,6 +12,7 @@ const milliseconds = [
 ]
 export const durations = [
   'receiveSeconds',
+  'extendReceiveSeconds',
   'activeSeconds',
   'idleSeconds',
   'cooldownSeconds',

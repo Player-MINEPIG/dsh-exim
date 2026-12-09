@@ -487,7 +487,13 @@ test('host denies further tools during termination and restores access for later
 })
 
 test('held messages enter context once with a queued followup, even after expiry', async () => {
-  const f = fixture({ auto: true, receiveSeconds: 10, join: true, batch: 1 })
+  const f = fixture({
+    auto: true,
+    receiveSeconds: 10,
+    extendReceive: false,
+    join: true,
+    batch: 1,
+  })
   const s = await f.receive('start')
   await f.receive('one', 'b', false)
   await f.receive('adjust')
@@ -519,7 +525,13 @@ test('held messages enter context once with a queued followup, even after expiry
   assert.equal(s.task.sender, 'b')
 })
 test('idle intake bypasses decisions, respects blocks and retries a single discussion turn', async () => {
-  const f = fixture({ auto: true, receiveSeconds: 10, join: true, batch: 1 })
+  const f = fixture({
+    auto: true,
+    receiveSeconds: 10,
+    extendReceive: false,
+    join: true,
+    batch: 1,
+  })
   const s = await f.receive('wake')
   await f.finish(s)
   f.advance(9000)
@@ -654,4 +666,61 @@ test('the original caller can steer a discussion turn while other mentions queue
   assert.equal(f.delivered.at(-1).mode, 'steer')
   await f.receive('next', 'b')
   assert.equal(s.queue.length, 1)
+})
+
+test('default five-minute window rolls forward to one minute after the latest message', async () => {
+  const f = fixture({ auto: true })
+  const start = f.r.now()
+  const s = await f.receive('wake')
+  assert.equal(f.r.receivingUntil(s), start + 300000)
+  f.advance(10000)
+  await f.receive('early', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 300000)
+  f.advance(280000)
+  await f.receive('late', 'b', false)
+  await f.receive('same instant', 'c', false)
+  assert.equal(f.r.receivingUntil(s), start + 350000)
+  f.advance(50000)
+  await f.receive('still here', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 400000)
+  s.overrides.blocked = ['c']
+  f.advance(59000)
+  await f.receive('blocked', 'c', false)
+  await f.receive('/whoami')
+  f.advance(1000)
+  assert.equal(f.r.receivingUntil(s), null)
+  await f.receive('too late', 'b', false)
+  assert.equal(s.pending.length, 1)
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.match(f.delivered.at(-1).content, /still here/)
+  assert.doesNotMatch(f.delivered.at(-1).content, /too late|blocked/)
+})
+test('group overrides control renewal independently and inherit the bot duration when cleared', async () => {
+  validate({
+    receiveEnabled: true,
+    extendReceive: false,
+    extendReceiveSeconds: 90,
+  })
+  assert.throws(() => validate({ extendReceiveSeconds: -1 }))
+  assert.throws(() => validate({ extendReceive: 'yes' }))
+  const f = fixture({ auto: true, receiveSeconds: 20, extendReceive: false })
+  f.state.bots = { 'qq:1': { extendReceive: true, extendReceiveSeconds: 35 } }
+  const s = await f.receive('start')
+  const start = f.r.now()
+  s.overrides.extendReceive = false
+  f.advance(15000)
+  await f.receive('no extension', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 20000)
+  delete s.overrides.extendReceive
+  s.overrides.extendReceiveSeconds = 12
+  await f.receive('short extension', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 27000)
+  delete s.overrides.extendReceiveSeconds
+  await f.receive('inherit', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 50000)
+  await f.receive('steer without shortening the extension')
+  assert.equal(f.r.receivingUntil(s), start + 50000)
+  s.overrides.receiveEnabled = false
+  assert.equal(f.r.receivingUntil(s), null)
 })

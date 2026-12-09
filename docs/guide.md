@@ -43,9 +43,11 @@ Sender blocks apply at both bot and chat level. To block a whole chat, paste its
 
 Mention the bot first. QQ and Feishu share multiline text and native reply references. Send `/help` for commands available to the sender. Everyone can use `/whoami` to see their own platform sender ID and withdraw their own queued request with `/undo ID`. Authorized members can also use `/status`, `/stop`, `/topics`, `/topics movies|music` and `/topics -`. The plugin intercepts unknown and built-in official commands.
 
-Set the duration under 发言策略 → 唤起后保持接收时长 globally, per bot or per group. Zero disables it. Admit ordinary group messages and keep the history message limit above zero.
+Under 发言策略, both 唤起后保持接收 and 收到新消息时延长接收 default to on. The initial window lasts five minutes and each new message leaves at least one minute. Override either switch or duration globally, per bot or per group. Admit ordinary group messages and keep the history message limit above zero.
 
-For example, set five minutes. Lin mentions the bot and three people add comments while it replies. Their messages appear under 待接收. Once idle, the bot can quote one, continue the topic or stay silent without another mention. Lin can steer and restart the timer by mentioning it again. Other mentions queue and receive the batch as background. Ordinary chat does not extend the five minutes. Quote display depends on platform support.
+Lin mentions the bot and three people add comments while it replies. Their messages appear under 待接收. Once idle, the bot can quote one, continue the topic or stay silent without another mention. Lin can steer and restart the timer by mentioning it again. Other mentions queue and receive the batch as background. Quote display depends on platform support.
+
+With the defaults, activation at 12:00 keeps the window open until 12:05. A message at 12:01 leaves that deadline unchanged. A message at 12:04:40 extends it to 12:05:40. Messages do not add up extra minutes. Disable renewal to keep the deadline fixed during ordinary chat.
 
 The third tool call starts work mode by default. Further mentions from the dispatcher steer the task. Other requests wait for completion. Without a dispatcher all requests queue. User interactions continue overnight. Proactive checks run on batches or timers, defer while busy and check the window again before sending. QQ controls proactive quotas, passive reply deadlines and ordinary group events. Check the group for failed or uncertain receipts.
 

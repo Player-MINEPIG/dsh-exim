@@ -271,18 +271,27 @@ try {
   await api({
     action: 'settings',
     key,
-    values: { qqMentionId: 'groupBot', receiveSeconds: 60 },
+    values: { qqMentionId: 'groupBot', receiveSeconds: 10 },
   })
   await ordinary('<@groupBot> 围巾搭吗')
   await until(async () => (await fixture('sent')).includes('薄荷绿很搭'))
+  const initialDeadline = (await subject()).receivingUntil
+  assert.ok(initialDeadline)
   await ordinary('背景暗号青竹')
   await until(async () => (await fixture('sent')).includes('暗号是青竹'))
+  assert.ok((await subject()).receivingUntil >= initialDeadline + 50000)
   assert.equal((await fixture('references'))['暗号是青竹'], 'REFIDX_chosen')
   await until(async () => !(await subject()).task)
   await api({
     action: 'settings',
     key,
-    values: { join: true, batch: 1, start: '00:00', end: '00:00' },
+    values: {
+      receiveEnabled: false,
+      join: true,
+      batch: 1,
+      start: '00:00',
+      end: '00:00',
+    },
   })
   await ordinary('薯泥和奶盖哪个好听？')
   await until(async () => (await fixture('sent')).includes('我选薯泥'))
