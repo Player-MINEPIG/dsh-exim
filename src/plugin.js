@@ -1,3 +1,4 @@
+import { loadStewardRoute, routeStewardOwner } from './steward-routing.js'
 import { migrate } from './migrate.js'
 import {
   accounts,
@@ -25,7 +26,8 @@ export const inject = [
   'workspaceRegistry',
   'sessionPersistence',
 ]
-export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
+export async function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
+  const stewardRoute = await loadStewardRoute()
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
   const file = path.join(storageDir, 'state.json')
   const state = fs.existsSync(file)
@@ -56,7 +58,10 @@ export function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
   }
   ctx.on(
     'im/message',
-    async ({ message, bot }) => {
+    async (event) => {
+      const owner = await routeStewardOwner(ctx, event, stewardRoute)
+      if (owner !== undefined) return owner
+      const { message, bot } = event
       await router.receive(message, bot.selfId)
       return { kind: 'handled', by: name }
     },

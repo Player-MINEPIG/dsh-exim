@@ -163,3 +163,9 @@ Prefer hot reload for deployments. If a restart is necessary, the operator is au
 QQ and Feishu share multiline command feedback. /help lists commands available to the sender and /status reads current state directly. The dedicated instance disables official session commands. Reuse is limited to hosted binding history for this subject. The UI explains the limitation for ordinary Web sessions.
 
 The development build defaults to manual activation and waits for tasks and queued requests to clear before rebinding. Work triggers, summary input and context limits follow the provisional choices in the [guide](guide.md). Exact token budgeting and future tool extensions remain open. See [verification](acceptance.md) for permissions after Web restore.
+
+## Routing compatibility for bound owner private chats
+
+The task plugin on the same Host can explicitly declare owner private chats through `stewardImBindings`. Before starting ordinary conversation handling, dsh-exim calls the task plugin's public `channels` route. That entry verifies the source, user, private chat and write admission, then handles the central steward conversation. Groups and unbound private chats retain their existing rules. Group sessions remain independent of the central ledger.
+
+IM dependency reloads can change listener order, so handoff returns the owner entry's result directly. If the public entry is missing, throws, or its task runtime is unavailable, an exactly declared owner private chat remains reserved. It receives an unavailable response and cannot create an ordinary session. The compatibility fallback only refuses routing and never grants central access. Install the task package containing the public entry before updating dsh-exim.
