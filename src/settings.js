@@ -30,6 +30,10 @@ export const defaults = {
   limit: 20,
   budget: 12000,
   batch: 10,
+  receiveEnabled: true,
+  receiveSeconds: 300,
+  extendReceive: true,
+  extendReceiveSeconds: 60,
   activeSeconds: 60,
   idleSeconds: 1800,
   method: 'model',
@@ -78,7 +82,12 @@ export function validate(values) {
         ? value >= 0 && value <= 1
         : Number.isSafeInteger(value) &&
           value >=
-            (['limit', 'cooldownSeconds', 'summaryMin'].includes(key)
+            ([
+              'limit',
+              'receiveSeconds',
+              'cooldownSeconds',
+              'summaryMin',
+            ].includes(key)
               ? 0
               : 1) &&
           value <= 1000000)

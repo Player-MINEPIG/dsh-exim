@@ -485,3 +485,242 @@ test('host denies further tools during termination and restores access for later
   s.task = null
   assert.equal(guard(call), undefined)
 })
+
+test('held messages enter context once with a queued followup, even after expiry', async () => {
+  const f = fixture({
+    auto: true,
+    receiveSeconds: 10,
+    extendReceive: false,
+    join: true,
+    batch: 1,
+  })
+  const s = await f.receive('start')
+  await f.receive('one', 'b', false)
+  await f.receive('adjust')
+  await f.receive('two', 'a', false)
+  await f.receive('next', 'b')
+  await f.r.tick(s)
+  assert.deepEqual(
+    f.delivered.map((d) => d.mode),
+    ['followup', 'steer'],
+  )
+  assert.equal(f.delivered[1].content, 'adjust')
+  assert.equal(s.queue.length, 1)
+  f.advance(11000)
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.deepEqual(
+    f.delivered.map((d) => d.mode),
+    ['followup', 'steer', 'followup'],
+  )
+  const batch = f.delivered[2]
+  assert.equal(batch.trigger.text, 'next')
+  assert.deepEqual(JSON.parse(batch.content.split('\n').at(-1)), {
+    trigger: { seq: 5, sender: 'b', text: 'next' },
+    background: [
+      { seq: 2, sender: 'b', text: 'one' },
+      { seq: 4, sender: 'a', text: 'two' },
+    ],
+  })
+  assert.equal(s.task.sender, 'b')
+})
+test('idle intake bypasses decisions, respects blocks and retries a single discussion turn', async () => {
+  const f = fixture({
+    auto: true,
+    receiveSeconds: 10,
+    extendReceive: false,
+    join: true,
+    batch: 1,
+  })
+  const s = await f.receive('wake')
+  await f.finish(s)
+  f.advance(9000)
+  await f.receive('keep', 'a', false)
+  await f.receive('exclude', 'b', false)
+  s.overrides.blocked = ['b']
+  const deliver = f.io.deliver
+  f.io.deliver = async () => {
+    throw Error('offline')
+  }
+  await assert.rejects(f.r.tick(s), /offline/)
+  f.io.deliver = deliver
+  await f.r.tick(s)
+  assert.equal(f.delivered.at(-1).trigger, undefined)
+  assert.equal(f.delivered.at(-1).mode, 'followup')
+  await f.finish(s)
+  assert.match(f.delivered.at(-1).content, /keep/)
+  assert.doesNotMatch(f.delivered.at(-1).content, /exclude/)
+  f.advance(1000)
+  await f.receive('normal', 'a', false)
+  assert.equal(s.pending.length, 1)
+  await f.r.tick(s)
+  assert.equal(f.delivered.length, 2)
+})
+test('proactive join keeps the selected sender, opening has no owner', async () => {
+  for (const join of [true, false]) {
+    const f = fixture({
+      auto: true,
+      receiveSeconds: 60,
+      join,
+      open: !join,
+      batch: 1,
+      idleSeconds: 1,
+    })
+    f.io.judge = async () =>
+      join ? { join: true, seq: 1 } : { open: true, topic: 'music' }
+    const s = await f.receive('hello', 'a', false)
+    if (!join) {
+      f.advance(61000)
+      await f.r.tick(s)
+    }
+    await f.r.decisions.get(s.key)
+    await f.receive('detail', 'b', false)
+    await f.receive('mention')
+    assert.equal(s.queue.length, join ? 0 : 1)
+    if (join) assert.equal(f.delivered.at(-1).mode, 'steer')
+    await f.finish(s)
+    await f.r.tick(s)
+    assert.match(f.delivered.at(-1).content, /detail/)
+  }
+})
+test('group override, idle owner, work permissions and direct chats', async () => {
+  validate({ receiveSeconds: 0 })
+  for (const receiveSeconds of [-1, 0.5, '1'])
+    assert.throws(() => validate({ receiveSeconds }))
+  const f = fixture({
+    auto: true,
+    receiveSeconds: 60,
+    workers: ['a'],
+    admins: ['a'],
+  })
+  const s = await f.receive('/work start')
+  await f.receive('context', 'b', false)
+  await f.finish(s)
+  await f.receive('again')
+  assert.deepEqual(
+    f.delivered.map((d) => d.mode),
+    ['followup', 'steer'],
+  )
+  assert.match(f.delivered.at(-1).content, /context/)
+  s.overrides.receiveSeconds = 0
+  await f.receive('queued')
+  assert.equal(s.queue.length, 1)
+  const g = fixture({ auto: true, receiveSeconds: 60 })
+  for (const seq of [1, 2])
+    await g.r.receive({
+      seq,
+      key: String(seq),
+      chat: { key: 'qq:1|dm', ref: { type: 'direct' } },
+      sender: { id: 'a' },
+      addressed: true,
+      text: 'hi',
+    })
+  assert.equal(g.delivered.length, 1)
+  assert.equal(g.state.subjects['qq:1|dm'].queue.length, 1)
+})
+
+test('discussion batches can quote one message, continue the topic or stay silent without another mention', async () => {
+  const f = fixture({ auto: true, receiveSeconds: 60 })
+  const s = await f.receive('wake')
+  await f.finish(s)
+  const published = []
+  f.io.publish = async (_, text, key) => {
+    published.push([text, key])
+    return true
+  }
+  const answer = (text) =>
+    f.r.finish(s, { status: 'done', segments: [{ kind: 'text', text }] })
+  await f.receive('first', 'b', false)
+  await f.receive('second', 'c', false)
+  await f.r.tick(s)
+  assert.equal(f.delivered.at(-1).trigger, undefined)
+  assert.match(f.delivered.at(-1).content, /first.*second/)
+  await f.receive('third', 'c', false)
+  await f.r.tick(s)
+  assert.equal(f.delivered.length, 2)
+  await answer('[[quote:2]]\nreply to first')
+  await f.r.tick(s)
+  assert.doesNotMatch(f.delivered.at(-1).content, /second/)
+  await answer('whole topic')
+  await f.receive('fourth', 'b', false)
+  await f.r.tick(s)
+  await answer('[[silent]]')
+  await f.receive('fifth', 'c', false)
+  await f.r.tick(s)
+  await answer('[[quote:2]]\nold quote rejected')
+  assert.deepEqual(published, [
+    ['reply to first', 'm2'],
+    ['whole topic', undefined],
+    ['old quote rejected', undefined],
+  ])
+  await f.r.tick(s)
+  assert.equal(s.task, null)
+})
+test('the original caller can steer a discussion turn while other mentions queue', async () => {
+  const f = fixture({ auto: true, receiveSeconds: 30 })
+  const s = await f.receive('wake')
+  await f.finish(s)
+  await f.receive('new discussion', 'b', false)
+  await f.r.tick(s)
+  await f.receive('redirect')
+  assert.equal(f.delivered.at(-1).mode, 'steer')
+  await f.receive('next', 'b')
+  assert.equal(s.queue.length, 1)
+})
+
+test('default five-minute window rolls forward to one minute after the latest message', async () => {
+  const f = fixture({ auto: true })
+  const start = f.r.now()
+  const s = await f.receive('wake')
+  assert.equal(f.r.receivingUntil(s), start + 300000)
+  f.advance(10000)
+  await f.receive('early', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 300000)
+  f.advance(280000)
+  await f.receive('late', 'b', false)
+  await f.receive('same instant', 'c', false)
+  assert.equal(f.r.receivingUntil(s), start + 350000)
+  f.advance(50000)
+  await f.receive('still here', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 400000)
+  s.overrides.blocked = ['c']
+  f.advance(59000)
+  await f.receive('blocked', 'c', false)
+  await f.receive('/whoami')
+  f.advance(1000)
+  assert.equal(f.r.receivingUntil(s), null)
+  await f.receive('too late', 'b', false)
+  assert.equal(s.pending.length, 1)
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.match(f.delivered.at(-1).content, /still here/)
+  assert.doesNotMatch(f.delivered.at(-1).content, /too late|blocked/)
+})
+test('group overrides control renewal independently and inherit the bot duration when cleared', async () => {
+  validate({
+    receiveEnabled: true,
+    extendReceive: false,
+    extendReceiveSeconds: 90,
+  })
+  assert.throws(() => validate({ extendReceiveSeconds: -1 }))
+  assert.throws(() => validate({ extendReceive: 'yes' }))
+  const f = fixture({ auto: true, receiveSeconds: 20, extendReceive: false })
+  f.state.bots = { 'qq:1': { extendReceive: true, extendReceiveSeconds: 35 } }
+  const s = await f.receive('start')
+  const start = f.r.now()
+  s.overrides.extendReceive = false
+  f.advance(15000)
+  await f.receive('no extension', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 20000)
+  delete s.overrides.extendReceive
+  s.overrides.extendReceiveSeconds = 12
+  await f.receive('short extension', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 27000)
+  delete s.overrides.extendReceiveSeconds
+  await f.receive('inherit', 'b', false)
+  assert.equal(f.r.receivingUntil(s), start + 50000)
+  await f.receive('steer without shortening the extension')
+  assert.equal(f.r.receivingUntil(s), start + 50000)
+  s.overrides.receiveEnabled = false
+  assert.equal(f.r.receivingUntil(s), null)
+})

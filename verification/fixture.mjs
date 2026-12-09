@@ -10,6 +10,7 @@ export async function apply(ctx) {
   if (!ctx.workspaceRegistry.list().length)
     await ctx.workspaceRegistry.create(process.env.DSH_HOME, 'Exim test')
   const sent = []
+  const references = {}
   ctx.llm.registerAdapter(
     ['fixture'],
     new (class extends LlmAdapter {
@@ -32,6 +33,13 @@ export async function apply(ctx) {
           text = JSON.stringify({ join: true, seq: rows.at(-1).seq })
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
+        } else if (
+          JSON.stringify(options.messages.at(-1)).includes('背景暗号青竹')
+        ) {
+          const batch = JSON.parse(
+            options.messages.at(-1).content[0].text.split('\n').at(-1),
+          )
+          text = '[[quote:' + batch.background[0].seq + ']]\n暗号是青竹'
         } else if (input.includes('薄荷绿') && input.includes('围巾搭吗')) {
           text = '薄荷绿很搭'
         } else if (input.includes('薯泥和奶盖')) {
@@ -96,6 +104,8 @@ export async function apply(ctx) {
         const url = new URL(req.url, 'http://localhost')
         if (url.pathname === '/permissions')
           return res.end(JSON.stringify(await permissions()))
+        if (url.pathname === '/references')
+          return res.end(JSON.stringify(references))
         if (url.pathname === '/sent') return res.end(JSON.stringify(sent))
         if (url.pathname === '/identify') {
           ctx.im.bot('qq:123|group:test').user = {
@@ -114,6 +124,14 @@ export async function apply(ctx) {
             d: {
               id: crypto.randomUUID(),
               group_openid: 'test',
+              message_scene: {
+                ext: [
+                  'msg_idx=REFIDX_' +
+                    (url.searchParams.get('text') === '背景暗号青竹'
+                      ? 'chosen'
+                      : crypto.randomUUID()),
+                ],
+              },
               author: { member_openid: url.searchParams.get('sender') },
               content: url.searchParams.get('text'),
             },
@@ -125,7 +143,9 @@ export async function apply(ctx) {
         } else if (url.pathname !== '/token') {
           let body = ''
           for await (const chunk of req) body += chunk
-          sent.push(JSON.parse(body).content)
+          const message = JSON.parse(body)
+          sent.push(message.content)
+          references[message.content] = message.message_reference?.message_id
         }
         res.end(
           JSON.stringify({

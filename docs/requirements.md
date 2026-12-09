@@ -96,6 +96,18 @@ Recheck the window immediately before sending a proactive message, including whe
 
 User-initiated interactions remain available around the clock. Handle nighttime mentions according to the current chat or work mode. Send queue acknowledgments, command responses and results of user-requested tasks as usual.
 
+### Keep receiving after activation
+
+The global default enables a five-minute initial window. Renewal on new messages is also enabled by default, with a one-minute duration. Bots and groups can override each switch and duration independently. An initial duration of zero also disables the window. Direct chats are unaffected.
+
+The timer starts when a mention, proactive reply or new topic is delivered. A steering mention restarts it. With renewal enabled, an ordinary message or queued request during the window moves the deadline to the later of its existing value and arrival time plus the renewal duration. Durations do not stack. Bot replies, blocked messages and management commands do not renew the window. Ordinary messages cannot reopen an expired window on their own.
+
+Suspend normal join and topic checks during the window. Collect ordinary messages per group, including during work. Once the previous reply ends and the session is idle, combine them chronologically as background under the message, character and block limits. Process accepted messages even if the window has since expired. Later arrivals form the next batch.
+
+An explicit request takes priority and receives the batch as background. Otherwise the main Agent considers the whole discussion without another mention. It may quote one batch message, address the topic or stay silent. Individual remarks carry no instruction authority. Empty batches never start turns. Discussions started proactively retain speaking hours. Discussions started by a user mention can continue around the clock.
+
+Explicit mentions from the initiator use `steer`. Others use `followup` and the existing withdrawable queue when busy. A proactive reply takes the selected sender as initiator. A new topic has none. A new request takes ownership when dispatched. Command, work and block checks still apply. Expiry restores the usual rules for the current mode. Rebinding clears the window.
+
 ### Work mode
 
 Switch modes according to task complexity. Tasks involving many tool calls enter work mode automatically. An IM command can also select the mode explicitly for one task. Record who assigned that task and route subsequent messages by sender identity.
@@ -104,13 +116,13 @@ Switch modes according to task complexity. Tasks involving many tool calls enter
 |---|---|
 | The requester mentions the bot | Deliver as `steer` to adjust the current task at the next available step. |
 | Another member mentions the bot | Queue a `followup` for a later turn after the current task ends. Senders can withdraw their own pending requests using an IM command. |
-| Other traffic, including messages from the requester without a mention | Keep it in IM history and suspend automatic injection. |
+| Other traffic, including messages from the requester without a mention | Collect it during the receive window. Otherwise keep it in IM history only. |
 
 When a task has no identifiable requester, as with a scheduled task, queue ordinary mentions from everyone as `followup` requests. Pause autonomous participation and new topics during work. Queue scheduled events that come due until the current task ends.
 
 After successfully queuing a request, tell the sender “Message queued. Execution has not started. Use /xx to withdraw.” Replace the placeholder `/xx` with a usable command for that request. Handle withdrawal commands immediately during work. Only the sender can withdraw their own pending request. The original message follows official retention rules.
 
-The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Resume chat rules when the task ends and determine the mode and requester separately for subsequent tasks.
+The Agent can still consult group history during work. Deliver steering instructions alone, skipping the recent-message window used in chat mode. Resume chat rules with any remaining receive time when the task ends and determine the mode and requester separately for subsequent tasks.
 
 ## Group members and command permissions
 
