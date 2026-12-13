@@ -8,6 +8,25 @@ const adapters = new Map([
 function entries(ctx) {
   return ctx.get('configEditor')?.entries() ?? []
 }
+// RC1 still resolves profile expressions on the IM row, but no longer
+// registers those rules. Keep the profile as the single editable copy.
+export function configuredSources(im) {
+  return im.config.sources ?? []
+}
+export function provideSources(im) {
+  const withdraw = []
+  const dispose = () => {
+    for (const remove of withdraw.splice(0)) remove()
+  }
+  try {
+    for (const source of configuredSources(im))
+      withdraw.push(im.sources.provide(source))
+    return dispose
+  } catch (error) {
+    dispose()
+    throw error
+  }
+}
 function appId(entry) {
   const raw = entry.options.config?.appId
   try {
@@ -69,7 +88,7 @@ export function accounts(ctx) {
           enabled: !e.disabled,
         }
       }),
-    rules: ctx.im.config.sources.map(publicRule),
+    rules: configuredSources(ctx.im).map(publicRule),
     canToggle: !!ctx.get('pluginManager'),
     canEditRules: rows.some(
       (e) => e.options.id === 'im' && e.options.name === '@deepseek-ai/dsh-im',
@@ -160,10 +179,12 @@ async function editRule(ctx, body) {
       try {
         if (!isDeepStrictEqual(before, raw.sources ?? []))
           throw Error('接入规则已变化，请刷新后重试')
+        if (!body.previous && body.rule && ctx.im.sources.get(body.rule.id))
+          throw Error('接入规则名称已被占用，请更换名称')
         const update = body.action === 'moveRule' ? moveRule : updateRules
         return {
           ...raw,
-          sources: update(raw.sources ?? [], ctx.im.config.sources, body),
+          sources: update(raw.sources ?? [], configuredSources(ctx.im), body),
         }
       } catch (e) {
         validation = e
@@ -176,11 +197,11 @@ async function editRule(ctx, body) {
   return { reload: true }
 }
 async function createRule(ctx, bot, template) {
-  const rules = ctx.im.config.sources
+  const rules = configuredSources(ctx.im)
   if (rules.some((r) => r.bot === bot)) return
   const base = 'default-' + bot.replace(':', '-')
   let id = base
-  for (let n = 2; rules.some((r) => r.id === id); n++) id = base + '-' + n
+  for (let n = 2; ctx.im.sources.get(id); n++) id = base + '-' + n
   return editRule(ctx, {
     previous: null,
     rule: { ...template, id, bot },

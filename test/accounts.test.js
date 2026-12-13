@@ -5,6 +5,7 @@ import {
   accounts,
   changeAccount,
   moveRule,
+  provideSources,
   updateRules,
 } from '../src/accounts.js'
 
@@ -32,6 +33,29 @@ const rule = {
   writable: false,
   store: 'all',
 }
+test('RC1 registers profile rules in order and only withdraws its own rules on unload or failure', () => {
+  const live = new Map([['connector', { id: 'connector' }]])
+  const im = {
+    config: {},
+    sources: {
+      provide(source) {
+        if (live.has(source.id)) throw Error('duplicate')
+        live.set(source.id, source)
+        return () => live.delete(source.id)
+      },
+    },
+  }
+  provideSources(im)()
+  const fallback = { id: 'fallback', bot: '*' }
+  im.config.sources = [rule, fallback]
+  const unload = provideSources(im)
+  assert.deepEqual([...live.keys()], ['connector', 'group', 'fallback'])
+  unload()
+  assert.deepEqual([...live.keys()], ['connector'])
+  im.config.sources = [rule, { id: 'connector', bot: '*' }]
+  assert.throws(() => provideSources(im), /duplicate/)
+  assert.deepEqual([...live.keys()], ['connector'])
+})
 test('rule edits preserve expressions and order, reject stale writes and implicit broadening', () => {
   const raw = [
     { ...rule, bot: { __jsExpr: 'process.env.BOT' } },
@@ -124,7 +148,12 @@ test('default admission can be retried after credentials persist and never dupli
   }
   const ctx = {
     get: (k) => (k === 'configEditor' ? editor : null),
-    im: { config: im.options.config },
+    im: {
+      config: im.options.config,
+      sources: {
+        get: (id) => im.options.config.sources.find((s) => s.id === id),
+      },
+    },
   }
   const save = {
     action: 'credentials',

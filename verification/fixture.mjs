@@ -5,12 +5,20 @@ import { setTimeout as delay } from 'node:timers/promises'
 const { LlmAdapter } = await import(
   join(process.env.EXIM_HOST_PACKAGES, 'dsh-llm/lib/index.js')
 )
-export const inject = ['llm', 'im', 'tools', 'agents', 'workspaceRegistry']
+export const inject = [
+  'llm',
+  'im',
+  'tools',
+  'agents',
+  'agentPresets',
+  'workspaceRegistry',
+]
 export async function apply(ctx) {
   if (!ctx.workspaceRegistry.list().length)
     await ctx.workspaceRegistry.create(process.env.DSH_HOME, 'Exim test')
   const sent = []
   const references = {}
+  ctx.effect(() => ctx.im.sources.provide({ id: 'external', bot: 'qq:other' }))
   ctx.llm.registerAdapter(
     ['fixture'],
     new (class extends LlmAdapter {
@@ -102,6 +110,40 @@ export async function apply(ctx) {
       res.setHeader('Content-Type', 'application/json')
       try {
         const url = new URL(req.url, 'http://localhost')
+        if (url.pathname === '/sources')
+          return res.end(JSON.stringify(ctx.im.sources.list().map((x) => x.id)))
+        if (url.pathname === '/external') {
+          const result = await ctx.waterfall(
+            'im/message',
+            {
+              source: ctx.im.sources.get('external'),
+              message: {
+                sender: { self: false },
+                chat: { ref: { type: 'group' } },
+              },
+            },
+            async () => ({ kind: 'ignored', reason: 'external' }),
+          )
+          return res.end(JSON.stringify(result))
+        }
+        if (url.pathname === '/web-resume') {
+          const handle = await ctx.agents.resume({
+            resumeSessionId: url.searchParams.get('id'),
+            setup: async (scope) => {
+              await ctx.agentPresets.mount(scope, 'standard')
+            },
+          })
+          try {
+            return res.end(
+              JSON.stringify({
+                preset: ctx.agentPresets.composedPreset(handle.agent.ctx),
+                names: ctx.tools.getAll(handle.agent).map((tool) => tool.name),
+              }),
+            )
+          } finally {
+            await handle.dispose()
+          }
+        }
         if (url.pathname === '/permissions')
           return res.end(JSON.stringify(await permissions()))
         if (url.pathname === '/references')

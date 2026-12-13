@@ -6,7 +6,9 @@ import net from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 
-const root = resolve(import.meta.dirname, '..')
+const root = resolve(
+  process.env.EXIM_PACKAGE ?? join(import.meta.dirname, '..'),
+)
 const home = fs.mkdtempSync(join(resolve(process.argv[2]), 'exim-'))
 const profile = join(home, 'profiles', 'check')
 const socket = net.createServer().listen(0, '127.0.0.1')
@@ -42,9 +44,12 @@ const pkg = JSON.parse(fs.readFileSync(manifest))
 pkg.dsh.profile.bundles.push('@deepseek-ai/dsh-im-bundle', 'dsh-exim')
 pkg.dependencies['dsh-exim'] = 'file:' + root
 fs.writeFileSync(manifest, JSON.stringify(pkg))
-fs.writeFileSync(
-  join(profile, 'cordis.patch.yml'),
-  `
+const patchFile = join(profile, 'cordis.patch.yml')
+const fixturePatch = `
+- insert:
+    - {id: fixture, name: ./fixture.mjs}
+`
+const upgradedPatch = `
 - id: im-feishu
   disabled: true
 - id: im-qq
@@ -59,10 +64,7 @@ fs.writeFileSync(
   config:
     sources:
       - {id: test, bot: !!js process.env.TEST_BOT, writable: true, store: all}
-- insert:
-    - {id: fixture, name: ./fixture.mjs}
-`,
-)
+${fixturePatch}`
 async function until(fn) {
   for (let i = 0; i < 120; i++) {
     const result = await fn()
@@ -132,8 +134,43 @@ const inject = (text, sender = 'member') =>
 const key = 'qq:123|group:test'
 const subject = async () => (await api()).subjects[0]
 try {
+  fs.writeFileSync(patchFile, fixturePatch)
+  await start()
+  const clean = await api()
+  assert.deepEqual(clean.rules, [])
+  assert.deepEqual(clean.adapters.map((a) => a.entry).sort(), [
+    'im-feishu',
+    'im-qq',
+  ])
+  assert.ok(clean.adapters.every((a) => !a.enabled))
+  await api({
+    action: 'credentials',
+    entry: 'im-qq',
+    previousId: '',
+    appId: '123',
+    secret: 'fixture',
+  })
+  assert.deepEqual((await fixture('sources')).sort(), [
+    'default-qq-123',
+    'external',
+  ])
+  await stop()
+  fs.writeFileSync(patchFile, upgradedPatch)
   await start()
   const initial = await api()
+  assert.deepEqual(
+    initial.rules.map((r) => r.id),
+    ['test'],
+  )
+  assert.equal((await fixture('external')).reason, 'external')
+  await assert.rejects(
+    api({
+      action: 'rule',
+      previous: null,
+      rule: { ...initial.rules[0], id: 'external', bot: 'qq:123' },
+    }),
+    /已被占用/,
+  )
   assert.ok(
     initial.adapters.some((a) => a.bot === 'qq:123'),
     JSON.stringify(initial.adapters),
@@ -219,6 +256,10 @@ try {
       target: rules[1].id,
     })
   await move(rules)
+  assert.deepEqual(
+    (await fixture('sources')).filter((id) => id !== 'external'),
+    ['test', 'specific'],
+  )
   const reordered = (await api()).rules
   assert.deepEqual(reordered, [rules[1], rules[0]])
   await assert.rejects(move(rules), /已变化/)
@@ -385,7 +426,16 @@ try {
   await api({ action: 'resume', key })
   await inject('resume check')
   await until(async () => (await subject()).active)
+  await until(async () => !(await subject()).task)
   await api({ action: 'bind', key, id: null })
+  await api({ action: 'bind', key })
+  const blank = (await subject()).active
+  await api({ action: 'bind', key, id: null })
+  await stop()
+  await start()
+  const reopened = await fixture('web-resume?id=' + blank.id)
+  assert.equal(reopened.preset, blank.composition.agentPreset)
+  assert.deepEqual(reopened.names.sort(), [...blank.tools].sort())
   const rule = (await api()).rules[0]
   await api({
     action: 'rule',

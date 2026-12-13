@@ -22,8 +22,8 @@
     "prepack": "npm run build"
   },
   "engines": {
-    "node": ">=22.19",
-    "dsh": "0.2.3-alpha.3"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.1"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
