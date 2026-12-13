@@ -156,6 +156,8 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 ## Development decisions and open questions
 
+The development build targets DSH and official IM `0.3.0-rc.1`. Keep the `im-qq`, `im-feishu` and `im.config.sources` profile settings. Register the rules with official IM in order before starting the receivers and withdraw only those rules on unload. Both adapters start disabled on a fresh install. Bound owner chats still go to the central steward first. For all other messages, handle only those admitted by this plugin's rules and pass other sources along the official IM route.
+
 The shared AWS Web instance on port 3080 hosts development trials. Initial setup reuses the two bots' credentials and designated group scopes with fresh subject settings. Test sessions, history, queues and member grants stay in the isolated instance. Stop the previous receiver before switching.
 
 Prefer hot reload for deployments. If a restart is necessary, the operator is authorized to proceed after checking active tasks, queues and other plugins and confirming it is safe. Verify that the instance is healthy and the changes took effect.

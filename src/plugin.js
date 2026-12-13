@@ -3,7 +3,9 @@ import { migrate } from './migrate.js'
 import {
   accounts,
   changeAccount,
+  configuredSources,
   defaultRule,
+  provideSources,
   ruleTemplate,
 } from './accounts.js'
 import fs from 'node:fs'
@@ -26,7 +28,10 @@ export const inject = [
   'workspaceRegistry',
   'sessionPersistence',
 ]
-export async function apply(ctx, { storageDir, imageSettingsPath, imageModel }) {
+export async function apply(
+  ctx,
+  { storageDir, imageSettingsPath, imageModel },
+) {
   const stewardRoute = await loadStewardRoute()
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
   const file = path.join(storageDir, 'state.json')
@@ -50,6 +55,8 @@ export async function apply(ctx, { storageDir, imageSettingsPath, imageModel }) 
     imageModel,
   })
   registerWeb(ctx, io.subject)
+  // Restored allowlists may refer to any of the tools registered above.
+  await io.restrictLive()
   Object.assign(ctx.im.config, state.retention)
   const subjects = () => Object.values(state.subjects)
   const failed = (s) => {
@@ -58,15 +65,20 @@ export async function apply(ctx, { storageDir, imageSettingsPath, imageModel }) 
   }
   ctx.on(
     'im/message',
-    async (event) => {
+    async (event, next) => {
       const owner = await routeStewardOwner(ctx, event, stewardRoute)
       if (owner !== undefined) return owner
+      if (!configuredSources(ctx.im).some((s) => s.id === event.source.id))
+        return next()
       const { message, bot } = event
       await router.receive(message, bot.selfId)
       return { kind: 'handled', by: name }
     },
     { prepend: true },
   )
+  ctx.effect(() => provideSources(ctx.im))
+  // Start static receivers only after their admission rules are live.
+  ctx.reflect.provide('eximSources', ctx.im.sources)
   ctx.on('im/before-send', async (out, next) => {
     const s = io.subject(out.options.session)
     const ack = out.options.operationId?.startsWith('exim:ack:')

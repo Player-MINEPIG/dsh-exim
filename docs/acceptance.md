@@ -2,6 +2,14 @@
 
 [中文](acceptance.zh.md) · [Reproduction](guide.md)
 
+## DSH 0.3.0-rc.1, 2026-12-13
+
+Node 24.23.0 with DSH and official IM 0.3.0-rc.1 passed all 64 tests including official adapters and the task package's owner route. The client built successfully. Isolated Web profiles passed the smoke suite with both the source tree and the development package installed through the official CLI. QQ HTTP and model calls used loopback fixtures. This run used no live chats.
+
+Both adapters started disabled on a fresh install and the first credential save registered a default rule. Existing profiles retained expressions and order. Rule reordering, hot reload, external source routing and restart recovery passed. The browser opened the management panel from the sidebar. When Web claimed a blank hosted session with the default preset, the plugin restored the saved preset before applying its tool allowlist. Tool visibility and denied calls passed again after restart.
+
+A separate upgrade test created hosted sessions with DSH and official IM 0.2.3-alpha.3 and plugin commit `3ee392f`. After shutdown, RC1 reused the same test directory. The active session ID, history summary, admission rules and retention settings survived. Tool permission checks, commands and subsequent loopback messages passed.
+
 ## Group member preset, 2026-12-06
 
 Mobile QQ allowed all group messages and the admission rule stored them. With proactive replies off, a structured mention matching the configured group alias woke the bot and it recalled details from an earlier ordinary message. With proactive replies restored, an unmentioned message led to a note lookup, search, a NASA page read and a reply in QQ.

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
 import { safeTools } from './catalog.js'
+import { configuredSources } from './accounts.js'
 import { isBlocked, routes } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
@@ -37,7 +38,7 @@ export function host(ctx, state) {
   const sourceFor = (key) => {
     const chat = im.chat(key)
     if (!chat) return
-    return im.config.sources.find(
+    return configuredSources(im).find(
       (x) =>
         x.id === chat.source &&
         (x.bot === '*' || x.bot === chat.bot) &&
@@ -45,7 +46,7 @@ export function host(ctx, state) {
     )
   }
   // Web can resume the session before the IM host gets a chance to run its setup.
-  function restrictRestored(agent) {
+  async function restrictRestored(agent) {
     const id = agent.session.id
     const record = sessions.of(id)
     const saved =
@@ -55,15 +56,15 @@ export function host(ctx, state) {
         .find((row) => row.id === id)
     const composition =
       record?.owner === 'dsh-exim' ? record.composition : saved?.composition
-    if (composition) agent.ctx.tools.restrict(composition.restrict)
+    if (!composition) return
+    // Web can claim a blank session with the default preset. RC1 validates
+    // every allowed name against the mounted preset, including history tools.
+    const { agentPreset, restrict } = composition
+    if (ctx.agentPresets.composedPreset(agent.ctx) !== agentPreset)
+      await ctx.agentPresets.select(agent, agentPreset)
+    agent.ctx.tools.restrict(restrict)
   }
   ctx.on('agent/created', ({ agent }) => restrictRestored(agent))
-  for (const s of Object.values(state.subjects)) {
-    for (const row of [...s.history, s.active]) {
-      const agent = row && ctx.agents.get(row.id)
-      if (agent) restrictRestored(agent)
-    }
-  }
   const visible = async (row, current) =>
     row.workspace === current.workspace &&
     !!spaces.get(row.workspace)?.sessionIds.includes(row.id) &&
@@ -137,6 +138,14 @@ export function host(ctx, state) {
   })
   return {
     subject,
+    async restrictLive() {
+      for (const s of Object.values(state.subjects)) {
+        for (const row of [...s.history, s.active]) {
+          const agent = row && ctx.agents.get(row.id)
+          if (agent) await restrictRestored(agent)
+        }
+      }
+    },
     history,
     busy,
     writable: (key) => !!sourceFor(key)?.writable,

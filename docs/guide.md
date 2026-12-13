@@ -14,10 +14,18 @@ With Magpie 0.9.1, open Settings → Magpie Gateway → Web Search, test the gat
 
 Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat. Web video evaluation is deferred.
 
+## Upgrading to DSH 0.3.0-rc.1
+
+Use matching DSH and official IM builds. Node must satisfy `^24.22.3 || >=26.13.1`. Keep the previous plugin on older hosts. Before upgrading, back up the profile, official IM stores, sessions and dsh-exim state. Wait for tasks and queues to drain and stop the previous receiver.
+
+RC1's official Bots page manages dynamic accounts separately. Continue managing this plugin's accounts in 群聊机器人 → 机器人配置. Run each account in only one place. The plugin patch supplies the `im-qq` and `im-feishu` rows and keeps existing profile overrides. Both rows default to disabled. If Feishu previously relied on the enabled default, check admission before enabling it again.
+
+Keep `config.sources` under `id: im`, including rule IDs, order and environment references. The plugin registers these rules through `ctx.im.sources.provide`. Rules from other plugins stay outside this editor. IDs must be globally unique. Avoid wildcard rules that overlap other receivers. Check adapter status, admission and reply permission before switching and verify commands and sessions in a test group afterwards.
+
 ## Setup and operation
 
-1. Use an isolated DSH Web profile. Install the matching `@deepseek-ai/dsh-im-bundle` and configure the official QQ or Feishu adapter, credentials and `im.sources`. Disable unused platforms. Run one receiver per bot. Limit admission to the platform chat ID of the test group. Set `writable: true` for replies and `store: all` for ordinary messages. Platform event grants determine which messages arrive.
-2. Run `npm ci`, `npm run check` and `npm pack` in this repository. Install with `dsh plugin --profile <name> add <absolute-package-path>`. In the profile's `package.json`, put `dsh-exim` after the IM bundle in `dsh.profile.bundles`. Remove shared `defaultDispatch` and disable competing routers. The patch disables official `im-session-commands`. This plugin handles all admitted messages on the instance. Start the Web profile.
+1. Use an isolated DSH Web profile. Install `@deepseek-ai/dsh-im-bundle@0.3.0-rc.1`. After installing this plugin, set QQ or Feishu credentials and admission rules under 机器人配置. Disable unused platforms. Run one receiver per bot. Limit admission to the platform chat ID of the test group. Set `writable: true` for replies and `store: all` for ordinary messages. Platform event grants determine which messages arrive.
+2. Run `npm ci`, `npm run check` and `npm pack` in this repository. Install with `dsh plugin --profile <name> add <absolute-package-path>`. In the profile's `package.json`, put `dsh-exim` after the IM bundle in `dsh.profile.bundles`. Remove shared `defaultDispatch` and disable competing routers. The patch disables official `im-session-commands`. This plugin handles messages admitted by its own rules. Start the Web profile.
 3. Open 群聊机器人 from the sidebar. Choose a workspace, preset, provider and model and save. DSH requires the actual working directory to equal the attached workspace path. The default `exim-chat` preset allows local chat reads, binding history and official queries targeting historical sessions. The tool allowlist must match the visible tools. Check admission before enabling automatic creation and binding. New sessions require send permission. Configure proactive participation separately. Without a suitable configuration the first message only registers the subject.
 4. Expand a card to create a session or restore one from this subject's history. Ordinary Web sessions and sessions owned by another router cannot be adopted directly. Wait for the task and queue to finish before rebinding. Manual unbinding pauses the chat. Bind manually or resume the policy for subsequent messages. Open sessions from the card or workspace. Only IM-triggered turns forward text results.
 5. Clear individual overrides to inherit again. Creation settings stay with the session. Decisions follow the bound session by default. Summaries follow the corresponding historical session. Grant command access per bot or chat. In a group that allows messages and replies, have each member mention the bot with `/whoami`. The bot posts their platform sender ID in the group, even before binding. Copy the IDs into the command access list, one per line. Joining and opening topics default off. Equal start and end times allow the full day. Preserve the example JSON fields in decision prompts. Summaries use the last 32,000 characters of user and assistant text during the binding. Chat context defaults to 20 messages and 12,000 text characters.
@@ -53,7 +61,7 @@ The third tool call starts work mode by default. Further mentions from the dispa
 
 ## Reproduce
 
-Use Node 22.23.1 and DSH and official IM 0.2.3-alpha.3. Point the two variables at `node_modules/@deepseek-ai` in the DSH installation and an IM-enabled Web profile respectively. The last argument is the parent directory for isolated tests.
+Use Node 24.23.0 and DSH and official IM 0.3.0-rc.1. Point the two variables at `node_modules/@deepseek-ai` in the DSH installation and an IM-enabled Web profile respectively. The last argument is the parent directory for isolated tests.
 
 ```sh
 export EXIM_HOST_PACKAGES=/path/to/dsh/node_modules/@deepseek-ai
@@ -63,6 +71,6 @@ npm run check
 node verification/smoke.mjs /path/to/test-env
 ```
 
-Without the second variable the Feishu decoder test skips. The smoke test creates a fresh profile, runs real DSH Web, official IM and QQ decoding with a local model fixture and loopback HTTP transport. It checks management authentication, silent discovery, authorization, queuing, withdrawal, replies, rebinding, summary editing, retention, restart and positive and negative tool calls. Also open the card from the Web sidebar, edit and clear an override, save and open the bound session to inspect its messages. The test directory remains available for inspection.
+Official adapter tests skip without the second variable. Set `EXIM_STEWARD_MODULE` to the task package’s `dist/channels.js` to include the steward integration. Set `EXIM_PACKAGE` to the installed dsh-exim directory to test a packaged build. The smoke test creates a fresh profile, runs real DSH Web, official IM and QQ decoding with a local model fixture and loopback HTTP transport. It checks management authentication, silent discovery, authorization, queuing, withdrawal, replies, rebinding, summary editing, retention, restart and positive and negative tool calls. Also open the card from the Web sidebar, edit and clear an override, save and open the bound session to inspect its messages. The test directory remains available for inspection.
 
 Owner private chats explicitly bound to the central steward are handled by the task plugin. The route remains separate from ordinary conversations across IM reloads. Unavailable dependencies produce an explicit response without starting an ordinary session. Groups and unbound sources keep their existing rules.
