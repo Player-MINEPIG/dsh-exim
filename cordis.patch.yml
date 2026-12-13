@@ -1,26 +1,6 @@
 - id: im-session-commands
   disabled: true
 - insert:
-    # RC1's IM bundle no longer declares static adapters. Keep profile overrides
-    # addressable by the same IDs, and leave new accounts offline until enabled.
-    - id: im-feishu
-      name: '@deepseek-ai/cordis-plugin-im-adapter-lark'
-      disabled: true
-      inject: [im, eximSources]
-      isolate: { http: im }
-      config:
-        appId: !!js process.env.DSH_FEISHU_APP_ID
-        appSecret: !!js process.env.DSH_FEISHU_APP_SECRET
-        cardStreaming: true
-        callbacks: true
-    - id: im-qq
-      name: '@deepseek-ai/cordis-plugin-im-adapter-qq'
-      disabled: true
-      inject: [im, eximSources]
-      isolate: { http: im }
-      config:
-        appId: !!js process.env.DSH_QQ_APP_ID
-        secret: !!js process.env.DSH_QQ_APP_SECRET
     - id: exim-chat-preset
       name: '@deepseek-ai/dsh-agent-preset'
       config:

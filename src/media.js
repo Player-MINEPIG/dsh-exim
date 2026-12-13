@@ -158,7 +158,7 @@ export function registerMedia(
             chat.active?.id !== id ||
             !chat.active.writable ||
             !chat.active.tools.includes(name) ||
-            !writable(chat.key) ||
+            !writable(chat.key, task.sender) ||
             (task.auto && !allowed(config(chat), Date.now()))
           )
             throw Error('Chat media permission denied')

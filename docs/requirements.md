@@ -18,7 +18,7 @@ This phase covers web search, reading ordinary pages, image understanding and ge
 
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
 
-1. An admitted message lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
+1. A message to an opted-in bot admitted by both the official service and a local rule lets the plugin discover an unbound subject. If configured hosted-session permissions meet the requirements for group use, automatic creation can process the first message immediately. Otherwise mark the subject pending activation until the user selects a session in DSH.
 2. The first version binds only sessions hosted by the official IM service. Users can select an eligible existing hosted session. Explain in the UI that ordinary Web sessions cannot be bound directly. For both manual and automatic creation, resolve the workspace and permissions from global defaults, bot settings and subject overrides before creating and binding a separate hosted session. Attach the hosted session to the selected workspace so users can open it from the Web sidebar.
 3. After activation, route subsequent messages to the bound session according to the subject’s rules. Users can change the binding in DSH. Route new messages to the new session and retain the previous binding in history.
 
@@ -33,14 +33,14 @@ Global defaults cover hosted-session creation, the decision model, context rules
 | Hosted-session creation settings | Resolve these when creating a session. Changes at any level apply only to future sessions. Existing sessions retain their creation settings. |
 | Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. Clearing an override immediately restores the effective parent value. |
 
-- New sessions select workspace, Agent preset, provider, model and tools. Official admission rules govern replies, command acknowledgments and proactive messages. Creating a binding requires send permission. Tools control explicit queries. Context policy controls automatic background.
+- New sessions select workspace, Agent preset, provider, model and tools. Recheck both official and local send permission before replies, command acknowledgments and proactive messages. Creating a binding requires send permission. Tools control explicit queries. Context policy controls automatic background.
 - All four decisions share a model. Follow the bound session by default, using the historical session for its summary, or select a provider and model together. Each task has its own conditions and prompt.
 - Automatic creation and binding applies to unbound, unpaused chats. Manual unbinding pauses the chat until manual binding or resumption. Resumption applies the effective policy to subsequent messages.
 - Grant command access per bot or chat. Migration preserves global grants for existing inheriting chats. Former read-only settings disable automatic creation. Existing read-only bindings stay restricted. Legacy IM query restrictions become tool restrictions.
-- Global defaults include an optional admission rule template. When an application ID is first saved or replaced in Bot settings, prepend an independent copy if the target account has no bot-specific rule. Template changes apply to future copies. Show the official adapter’s bot name before the application ID when available, falling back to the ID alone.
-- Manage admission rules in each bot’s settings. New rules target that bot automatically. Show shared rules in matching order and label their scope.
-- Use consistent disclosure headings, borders and spacing for credentials and activation, admission rules and bot policy. Distinguish account, section, rule and field levels. Number rules in matching order for each bot. Show scope and send permission when collapsed, expand to edit and keep creation separate.
-- Drag a rule number to reorder matching. Mark the original row and show the destination with an insertion line and rank. Also support clicking the number or using arrow keys. Confirm before saving and reloading official IM. Warn when moving shared rules can affect other bots.
+- Global defaults include an optional group rule template. On opt-in, prepend a copy if no dedicated or shared rule exists. Changes affect future copies. Display the official name, application ID, adapter state and management status.
+- Official IM admits messages first. Apply the first matching local group rule to restrict chats, members, message scope and sending. New rules target the current bot. Identify shared rules and their scope. Local filtering leaves official history retention unchanged.
+- Use consistent disclosure headings, borders and spacing for official access, group rules and bot policy. Distinguish account, section, rule and field levels. Number rules in matching order for each bot. Show scope and send permission when collapsed, expand to edit and keep creation separate.
+- Drag a rule number to reorder matching. Mark the original row and show the destination with an insertion line and rank. Also support clicking the number or using arrow keys. Apply the order locally on confirmation. Warn when moving shared rules can affect other bots.
 - Separate chat management, bot configuration and global defaults. Distinguish current bindings from new-session settings and reveal relevant controls by task. Inherit both time endpoints together and offer all-day operation. Show duration units and percentages. Save service-wide retention separately under global advanced settings.
 - Keep primary actions and both switch states legible in light and dark themes. Separate the save bar from the form, pad all sides and allow wrapping on narrow screens.
 
@@ -142,7 +142,7 @@ Proactive replies use the selected message sender. Bot-initiated topics have no 
 
 ## Management interface
 
-Even before a chat appears, the bot settings page lets owners configure application IDs, secrets and enablement for the official QQ and Feishu adapters. Owners can manage admitted chats, senders, message scope and reply access, and set models, permissions and participation policies per bot. Never display saved secrets. Enablement indicates configuration only and does not verify platform connectivity.
+The official bot service owns QQ and Feishu accounts, credentials, activation, connection status and baseline allowlists. Bot settings automatically lists accounts and links to official management. The plugin edits only the official chat and member allowlists through that service, preserves send permission and Agent configuration and rejects stale edits. Manage credentials exclusively in the official UI. Store group rules, bindings, models, permissions and participation policies in the plugin.
 
 Use the host registry for workspaces, usable agent presets, providers and models. Filter session and decision models by their respective effective providers. Validate affected inherited selections on save. Show the path in the workspace selector. Use its root as the working directory for new sessions without a separate directory field. Offer the plugin’s allowed tools and verify actual access when creating a session.
 
@@ -156,7 +156,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 ## Development decisions and open questions
 
-The development build targets DSH and official IM `0.3.0-rc.1`. Keep the `im-qq`, `im-feishu` and `im.config.sources` profile settings. Register the rules with official IM in order before starting the receivers and withdraw only those rules on unload. Both adapters start disabled on a fresh install. Bound owner chats still go to the central steward first. For all other messages, handle only those admitted by this plugin's rules and pass other sources along the official IM route.
+The development build targets DSH and official IM `0.3.0-rc.1`. Remove static adapters and import local rules in order from `im.config.sources` on first load. Keep credentials with the official service and require explicit opt-in per official record ID, including after recreation. Bound owner chats go to the central steward first. Other sources and unmanaged bots follow official routing. A managed bot consumes unmatched messages without forwarding them to the official Agent. Opting out preserves bindings and rules.
 
 The shared AWS Web instance on port 3080 hosts development trials. Initial setup reuses the two bots' credentials and designated group scopes with fresh subject settings. Test sessions, history, queues and member grants stay in the isolated instance. Stop the previous receiver before switching.
 

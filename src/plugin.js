@@ -3,9 +3,9 @@ import { migrate } from './migrate.js'
 import {
   accounts,
   changeAccount,
-  configuredSources,
+  managedSource,
   defaultRule,
-  provideSources,
+  initAccounts,
   ruleTemplate,
 } from './accounts.js'
 import fs from 'node:fs'
@@ -21,6 +21,7 @@ import { defaults, allowed } from './settings.js'
 export const name = 'dsh-exim'
 export const inject = [
   'im',
+  'imConnector',
   'tools',
   'agents',
   'agentPresets',
@@ -39,6 +40,7 @@ export async function apply(
     ? JSON.parse(fs.readFileSync(file, 'utf8'))
     : { global: {}, subjects: {} }
   migrate(state)
+  initAccounts(ctx.im, state)
   function save() {
     fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
       mode: 0o600,
@@ -68,26 +70,26 @@ export async function apply(
     async (event, next) => {
       const owner = await routeStewardOwner(ctx, event, stewardRoute)
       if (owner !== undefined) return owner
-      if (!configuredSources(ctx.im).some((s) => s.id === event.source.id))
-        return next()
+      if (!managedSource(state, event.message.chat)) return next()
       const { message, bot } = event
       await router.receive(message, bot.selfId)
       return { kind: 'handled', by: name }
     },
     { prepend: true },
   )
-  ctx.effect(() => provideSources(ctx.im))
-  // Start static receivers only after their admission rules are live.
-  ctx.reflect.provide('eximSources', ctx.im.sources)
   ctx.on('im/before-send', async (out, next) => {
-    const s = io.subject(out.options.session)
     const ack = out.options.operationId?.startsWith('exim:ack:')
+    const s = ack ? state.subjects[out.chat] : io.subject(out.options.session)
+    const sender = ack ? io.get(out.options.quote)?.sender.id : s?.task?.sender
+    if (ack && (!s || !sender)) {
+      out.drop = 'Unknown receipt'
+      return
+    }
     if (
       s &&
       (out.chat !== s.key ||
-        !io.writable(s.key) ||
-        !s.active.writable ||
-        router.blocked(s, ack ? undefined : s.task?.sender) ||
+        (s.active && !s.active.writable) ||
+        router.blocked(s, sender) ||
         (!ack &&
           s.task?.denied &&
           out.options.operationId !== 'exim:result:' + s.task.id) ||
@@ -159,7 +161,7 @@ export async function apply(
       defaults,
       global: state.global,
       bots: state.bots ?? {},
-      ...accounts(ctx),
+      ...accounts(ctx, state),
       ruleTemplate: state.ruleTemplate ?? defaultRule,
       retention: { retentionMs, maxRecords },
       workspaces: ctx.workspaceRegistry
@@ -175,7 +177,7 @@ export async function apply(
           key: s.key,
           active: s.active,
           paused: !!s.paused,
-          canSend: io.writable(s.key),
+          canSend: io.canBind(s.key),
           lastOrdinary: s.lastOrdinary,
           receivingUntil: router.receivingUntil(s),
           receivingCount: s.receiving?.length ?? 0,
@@ -190,8 +192,8 @@ export async function apply(
     }
   }
   const accountActions = [
-    'credentials',
-    'toggle',
+    'access',
+    'manage',
     'rule',
     'moveRule',
     'applyDefaultRule',
@@ -210,7 +212,9 @@ export async function apply(
         )
       )
         throw Error('请等待任务和队列结束后再调整接入')
-      return changeAccount(ctx, body, state.ruleTemplate)
+      await changeAccount(ctx, state, body)
+      save()
+      return
     }
     if (action === 'botSettings') {
       if (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
@@ -298,11 +302,7 @@ export async function apply(
                   accountActions.includes(body.action) ||
                   body.action === 'ruleTemplate'
                 ) {
-                  const result = await router.serial('accounts', () =>
-                    change(body),
-                  )
-                  // Editing IM may remount this plugin. Read the new state on a fresh request.
-                  if (result?.reload) return send(200, result)
+                  await router.serial('accounts', () => change(body))
                 } else if (['settings', 'botSettings'].includes(body.action))
                   await router.serial('settings', () => change(body))
                 else await change(body)

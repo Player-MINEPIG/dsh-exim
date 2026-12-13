@@ -335,25 +335,33 @@ test('decision fallback follows the bound session and summarizes with the ended 
 
 test('unbound identity replies require a writable source and quote the request', async () => {
   const { host } = await import('../src/host.js')
-  const source = { id: 'group', bot: '*', writable: false }
+  const source = { id: 'im-connector:one', bot: 'qq:1', writable: false }
   const sent = []
   const io = host(
     {
       on() {},
       tools: { register() {}, guard() {} },
+      imConnector: {
+        get: () => ({ enabled: true, satoriId: source.bot, access: source }),
+        state: () => ({ kind: 'running' }),
+      },
       im: {
-        config: { sources: [source] },
-        chat: () => ({ source: source.id }),
+        sources: { get: () => source },
+        chat: () => ({ bot: source.bot, ref: { id: 'g' }, source: source.id }),
         send: (...args) => {
           sent.push(args)
           return { status: 'confirmed' }
         },
       },
     },
-    { subjects: {} },
+    {
+      subjects: {},
+      managed: { 'qq:1': 'one' },
+      rules: [{ bot: 'qq:1', writable: true }],
+    },
   )
   const s = { key: 'qq:1|g' }
-  const m = { key: 'message' }
+  const m = { key: 'message', sender: { id: 'member' } }
   await io.reply(s, m, 'id')
   source.writable = true
   await io.reply(s, m, 'id')
@@ -459,12 +467,32 @@ test('host denies further tools during termination and restores access for later
     active: { id: 'session', tools: ['im_history'] },
     task: { sender: 'a' },
   }
-  const state = { subjects: { [s.key]: s } }
+  const state = {
+    subjects: { [s.key]: s },
+    managed: { 'qq:1': 'one' },
+    rules: [{ bot: 'qq:1', writable: true }],
+  }
   host(
     {
       on() {},
       agents: { get() {} },
-      im: { sessions: { of() {} } },
+      imConnector: {
+        get: () => ({
+          satoriId: 'qq:1',
+          enabled: true,
+          access: { writable: true },
+        }),
+        state: () => ({ kind: 'running' }),
+      },
+      im: {
+        sessions: { of() {} },
+        chat: () => ({
+          bot: 'qq:1',
+          ref: { id: 'g' },
+          source: 'im-connector:one',
+        }),
+        sources: { get: () => ({ bot: 'qq:1', writable: true }) },
+      },
       tools: {
         register() {},
         guard(fn) {

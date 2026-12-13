@@ -89,7 +89,10 @@ export class Router {
     }
   }
   blocked(s, sender) {
-    return isBlocked(this.state, s, sender)
+    return (
+      isBlocked(this.state, s, sender) ||
+      this.io.writable?.(s.key, sender) === false
+    )
   }
   async onTool(s, count) {
     const task = s.task
@@ -208,6 +211,7 @@ export class Router {
   async receive(message, selfId) {
     if (message.sender.self) return
     return this.serial(message.chat.key, async () => {
+      if (this.io.accepts?.(message) === false) return
       const s = this.discover(message)
       if (this.blocked(s, message.sender.id)) {
         s.seen = Math.max(s.seen, message.seq)
@@ -245,7 +249,7 @@ export class Router {
           await this.bind(s, undefined, true)
         } catch {
           s.error =
-            this.io.writable?.(s.key) === false
+            this.io.canBind?.(s.key) === false
               ? '接入规则禁止发送消息，请先修改机器人配置'
               : '自动创建失败，请检查工作区、模型、预设和权限'
         }
@@ -452,7 +456,10 @@ export class Router {
   messages(s, keys = s.pending) {
     return keys
       .map((key) => this.io.get(key))
-      .filter((m) => m && !this.blocked(s, m.sender.id))
+      .filter(
+        (m) =>
+          m && !this.blocked(s, m.sender.id) && this.io.accepts?.(m) !== false,
+      )
   }
   async dispatch(s, m, task, topic) {
     const c = this.config(s)
@@ -569,6 +576,7 @@ export class Router {
       if (m) return
     }
     const c = this.config(s)
+    if (this.blocked(s)) return
     if (s.receiving?.length) return this.continueDiscussion(s, c)
     const fresh = s.pending.length > s.checked
     const due =
@@ -587,7 +595,6 @@ export class Router {
       (!c.join && !c.open) ||
       this.decisions.has(s.key) ||
       !s.active.writable ||
-      this.io.writable?.(s.key) === false ||
       !allowed(c, now) ||
       this.io.busy(s.active.id) ||
       s.queue.length

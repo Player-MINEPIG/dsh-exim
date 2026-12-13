@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
 import { safeTools } from './catalog.js'
-import { configuredSources } from './accounts.js'
+import { admission } from './accounts.js'
 import { isBlocked, routes } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
@@ -35,16 +35,9 @@ export function host(ctx, state) {
   )
   const busy = (id) => !!id && ctx.agents.get(id)?.status === 'running'
   const owned = (id) => sessions.of(id)?.owner === 'dsh-exim'
-  const sourceFor = (key) => {
-    const chat = im.chat(key)
-    if (!chat) return
-    return configuredSources(im).find(
-      (x) =>
-        x.id === chat.source &&
-        (x.bot === '*' || x.bot === chat.bot) &&
-        (!x.chats?.length || x.chats.includes(chat.ref.id)),
-    )
-  }
+  const writable = (key, sender) =>
+    !!admission(ctx, state, im.chat(key), sender)?.writable
+  const canBind = (key) => !!admission(ctx, state, im.chat(key))?.canBind
   // Web can resume the session before the IM host gets a chance to run its setup.
   async function restrictRestored(agent) {
     const id = agent.session.id
@@ -106,6 +99,7 @@ export function host(ctx, state) {
       !s ||
       s.unavailable ||
       s.task?.denied ||
+      !writable(s.key, s.task?.sender) ||
       isBlocked(state, s, s.task?.sender) ||
       !safeTools.includes(exec.name) ||
       !s.active.tools.includes(exec.name)
@@ -148,7 +142,12 @@ export function host(ctx, state) {
     },
     history,
     busy,
-    writable: (key) => !!sourceFor(key)?.writable,
+    writable,
+    canBind,
+    accepts(m) {
+      const rule = admission(ctx, state, m.chat, m.sender.id)
+      return !!rule && (m.addressed || rule.store === 'all')
+    },
     async restore(s) {
       const row = s.active
       // A crash can interrupt the two official bind calls before the local
@@ -195,8 +194,7 @@ export function host(ctx, state) {
       const workspace = record?.meta.workspace ?? c.workspace
       const space = spaces.get(workspace)
       if (!space) throw Error('请选择工作区')
-      const source = sourceFor(s.key)
-      if (!source?.writable)
+      if (!canBind(s.key))
         throw Error('请先在机器人配置的接入规则中允许发送消息')
       if (record?.meta.writable === false)
         throw Error('旧会话为只读，请新建会话')
@@ -274,7 +272,7 @@ export function host(ctx, state) {
         content: [{ type: 'text', text: d.content }],
       }),
     async reply(s, m, text) {
-      if (s.active ? !s.active.writable : !sourceFor(s.key)?.writable) return
+      if (s.active?.writable === false || !writable(s.key, m.sender.id)) return
       const result = await im.send(s.key, text, {
         session: s.active?.id,
         quote: m.key,
@@ -283,6 +281,7 @@ export function host(ctx, state) {
       if (result.status !== 'confirmed') s.error = '指令或队列回执未确认'
     },
     async publish(s, text, key = s.task.trigger) {
+      if (!writable(s.key, s.task.sender)) return false
       const result = await im.send(s.key, text, {
         session: s.active.id,
         operationId: 'exim:result:' + s.task.id,

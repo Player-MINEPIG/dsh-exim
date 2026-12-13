@@ -5,7 +5,9 @@ import {
   accounts,
   changeAccount,
   moveRule,
-  provideSources,
+  admission,
+  initAccounts,
+  managedSource,
   updateRules,
 } from '../src/accounts.js'
 
@@ -33,174 +35,180 @@ const rule = {
   writable: false,
   store: 'all',
 }
-test('RC1 registers profile rules in order and only withdraws its own rules on unload or failure', () => {
-  const live = new Map([['connector', { id: 'connector' }]])
-  const im = {
-    config: {},
-    sources: {
-      provide(source) {
-        if (live.has(source.id)) throw Error('duplicate')
-        live.set(source.id, source)
-        return () => live.delete(source.id)
+function connector() {
+  const bot = {
+    id: 'id-1',
+    platform: 'qq',
+    appId: '123',
+    satoriId: rule.bot,
+    label: 'Test bot',
+    enabled: true,
+    updatedAt: 10,
+    options: { token: 'secret' },
+    access: {
+      chats: [],
+      users: [],
+      writable: true,
+      dispatch: { prompt: 'secret', model: 'm' },
+    },
+  }
+  const chat = {
+    bot: bot.satoriId,
+    source: 'im-connector:id-1',
+    ref: { id: 'A' },
+  }
+  const ctx = {
+    imConnector: {
+      list: () => [bot],
+      get: (id) => (bot.id === id ? bot : undefined),
+      state: () => ({ kind: 'running', error: 'secret' }),
+      update: async (id, patch) => {
+        assert.equal(id, bot.id)
+        Object.assign(bot, patch)
+        bot.updatedAt++
+      },
+    },
+    im: {
+      config: {},
+      sources: {
+        get: (id) =>
+          id === chat.source ? { bot: bot.satoriId, ...bot.access } : undefined,
       },
     },
   }
-  provideSources(im)()
-  const fallback = { id: 'fallback', bot: '*' }
-  im.config.sources = [rule, fallback]
-  const unload = provideSources(im)
-  assert.deepEqual([...live.keys()], ['connector', 'group', 'fallback'])
-  unload()
-  assert.deepEqual([...live.keys()], ['connector'])
-  im.config.sources = [rule, { id: 'connector', bot: '*' }]
-  assert.throws(() => provideSources(im), /duplicate/)
-  assert.deepEqual([...live.keys()], ['connector'])
+  const state = {
+    managed: { [bot.satoriId]: bot.id },
+    rules: [{ ...rule, writable: true }],
+  }
+  const action = { entry: bot.id, bot: bot.satoriId, updatedAt: 10 }
+  return { ctx, state, bot, chat, action }
+}
+
+test('Connector is authoritative for shared fields, preserving dispatch and refusing stale writes', async () => {
+  const { ctx, state, bot, action } = connector()
+  bot.access.writable = false
+  const data = accounts(ctx, state)
+  assert.doesNotMatch(JSON.stringify(data), /secret/)
+  const edit = {
+    ...action,
+    action: 'access',
+    previous: data.adapters[0].access,
+    values: {
+      chats: ['A', 'A'],
+      users: ['member'],
+      writable: true,
+      dispatch: { model: 'other' },
+    },
+  }
+  await assert.rejects(
+    changeAccount(ctx, state, { ...edit, values: { chats: [], users: null } }),
+  )
+  await changeAccount(ctx, state, edit)
+  assert.deepEqual(bot.access, {
+    chats: ['A'],
+    users: ['member'],
+    writable: false,
+    dispatch: { prompt: 'secret', model: 'm' },
+  })
+  await assert.rejects(changeAccount(ctx, state, edit), /已变化/)
+  for (const action of ['credentials', 'toggle'])
+    await assert.rejects(
+      changeAccount(ctx, state, { ...edit, updatedAt: 11, action }),
+      /官方机器人页面/,
+    )
 })
-test('rule edits preserve expressions and order, reject stale writes and implicit broadening', () => {
-  const raw = [
-    { ...rule, bot: { __jsExpr: 'process.env.BOT' } },
-    { id: 'fallback', bot: '*' },
-  ]
-  const edit = (patch) =>
-    updateRules(raw, [rule, raw[1]], {
-      previous: rule,
-      rule: { ...rule, ...patch },
+
+test('admission requires an exact enabled Connector, official scope, and first matching local rule', () => {
+  const { ctx, state, bot, chat } = connector()
+  const check = (sender) => admission(ctx, state, chat, sender)
+  assert.equal(check('member').writable, true)
+  state.rules.unshift({
+    ...rule,
+    id: 'read',
+    users: ['visitor'],
+    store: 'addressed',
+  })
+  assert.equal(check('visitor').writable, false)
+  assert.equal(check('member').writable, true)
+  assert.equal(check().canBind, true)
+  assert.equal(check().writable, false)
+  bot.access.users = ['visitor']
+  assert.equal(check().canBind, false)
+  assert.equal(check('member'), undefined)
+  bot.access.users = ['member']
+  bot.access.writable = false
+  assert.equal(check('member').writable, false)
+  bot.access.writable = true
+  assert.equal(check('member').writable, true)
+  bot.access.chats = ['B']
+  assert.equal(check('member'), undefined)
+  bot.access.chats = []
+  bot.enabled = false
+  assert.equal(check('member'), undefined)
+  bot.enabled = true
+  bot.id = 'recreated'
+  assert.equal(check('member'), undefined)
+  assert.equal(managedSource(state, { ...chat, source: 'external' }), false)
+})
+
+test('opt-in creates one local default and never writes back to the official bot', async () => {
+  const { ctx, state, bot, chat, action } = connector()
+  Object.assign(state, { managed: {}, rules: [] })
+  const toggle = (enabled) =>
+    changeAccount(ctx, state, {
+      ...action,
+      action: 'manage',
+      enabled,
+      previous: !enabled,
     })
+  await toggle(true)
+  assert.equal(admission(ctx, state, chat, 'member').writable, false)
+  assert.equal(state.rules[0].store, 'addressed')
+  await assert.rejects(toggle(true), /已变化/)
+  await toggle(false)
+  assert.equal(managedSource(state, chat), false)
+  await toggle(true)
+  assert.equal(state.rules.length, 1)
+  assert.equal(bot.updatedAt, 10)
+})
+
+test('legacy profile rules are imported once, without dispatcher content or implicit ownership', () => {
+  const { ctx, chat } = connector()
+  const state = {}
+  ctx.im.sources.check = () => {}
+  ctx.im.config.sources = [{ ...rule, dispatch: { prompt: 'secret' } }]
+  initAccounts(ctx.im, state)
+  assert.deepEqual(state.rules, [rule])
+  assert.equal(managedSource(state, chat), false)
+  state.rules = []
+  initAccounts(ctx.im, state)
+  assert.deepEqual(state.rules, [])
+})
+
+test('rule edits preserve order and reject stale writes and implicit broadening', () => {
+  const current = [rule, { id: 'fallback', bot: '*' }]
+  const edit = (patch) =>
+    updateRules(current, { previous: rule, rule: { ...rule, ...patch } })
   assert.deepEqual(edit({ writable: true }), [
-    { ...raw[0], writable: true },
-    raw[1],
+    { ...rule, writable: true },
+    current[1],
   ])
   assert.throws(() => edit({ chats: [] }))
   assert.throws(() => edit({ users: [{ __jsExpr: 'bad' }] }))
   assert.equal(edit({ chats: null })[0].chats, undefined)
   assert.throws(() =>
-    updateRules(raw, [{ ...rule, writable: true }, raw[1]], {
-      previous: rule,
-      rule: null,
-    }),
-  )
-})
-test('account responses omit secrets and credential failures do not echo them', async () => {
-  const entry = {
-    options: {
-      id: 'im-qq',
-      name: '@deepseek-ai/cordis-plugin-im-adapter-qq',
-      config: { appId: '123', secret: 'private-value' },
-    },
-  }
-  const editor = {
-    entries: () => [entry],
-    editRow: () => {
-      throw Error('private-value')
-    },
-  }
-  const ctx = {
-    get: (k) => (k === 'configEditor' ? editor : null),
-    im: { config: { sources: [] } },
-  }
-  assert.doesNotMatch(JSON.stringify(accounts(ctx)), /private-value/)
-  await assert.rejects(
-    changeAccount(ctx, {
-      action: 'credentials',
-      entry: 'im-qq',
-      previousId: '123',
-      appId: '123',
-      secret: 'new',
-    }),
-    /凭据保存失败/,
-  )
-  await assert.rejects(
-    changeAccount(ctx, {
-      action: 'credentials',
-      entry: 'im-qq',
-      previousId: '123',
-      appId: '456',
-      secret: '',
-    }),
-    /对应密钥/,
+    updateRules([{ ...rule, writable: true }], { previous: rule, rule: null }),
   )
 })
 
-test('default admission can be retried after credentials persist and never duplicates a dedicated rule', async () => {
-  const adapter = {
-    options: {
-      id: 'qq',
-      name: '@deepseek-ai/cordis-plugin-im-adapter-qq',
-      config: {},
-    },
-  }
-  const shared = { ...rule, bot: '*', id: 'default-qq-123' }
-  const im = {
-    options: {
-      id: 'im',
-      name: '@deepseek-ai/dsh-im',
-      config: { sources: [shared] },
-    },
-  }
-  let fail = true
-  const editor = {
-    entries: () => [adapter, im],
-    editRow(entry, edit) {
-      if (entry === im && fail) throw Error('unavailable')
-      entry.options.config = edit(entry.options.config)
-      ctx.im.config = im.options.config
-    },
-  }
-  const ctx = {
-    get: (k) => (k === 'configEditor' ? editor : null),
-    im: {
-      config: im.options.config,
-      sources: {
-        get: (id) => im.options.config.sources.find((s) => s.id === id),
-      },
-    },
-  }
-  const save = {
-    action: 'credentials',
-    entry: 'qq',
-    previousId: '',
-    appId: '123',
-    secret: 'test',
-  }
-  await assert.rejects(changeAccount(ctx, save), /凭据已保存/)
-  assert.equal(adapter.options.config.appId, '123')
-  fail = false
-  const retry = { action: 'applyDefaultRule', entry: 'qq', previousId: '123' }
-  await changeAccount(ctx, retry)
-  await changeAccount(ctx, retry)
-  await changeAccount(ctx, { ...save, previousId: '123' })
-  assert.deepEqual(ctx.im.config.sources, [
-    {
-      id: 'default-qq-123-2',
-      bot: 'qq:123',
-      writable: false,
-      store: 'addressed',
-    },
-    shared,
-  ])
-  await changeAccount(
-    ctx,
-    { ...save, previousId: '123', appId: '456' },
-    { enabled: false },
-  )
-  assert.equal(ctx.im.config.sources.length, 2)
-  await changeAccount(ctx, { ...save, previousId: '456' })
-  assert.equal(ctx.im.config.sources.length, 2)
-})
-
-test('moving a rule crosses its target in either direction and preserves other rows and expressions', () => {
+test('moving a rule crosses its target in either direction and preserves other rows', () => {
   const other = { ...rule, id: 'other', bot: 'lark:app' }
   const shared = { ...rule, id: 'shared', bot: '*' }
   const current = [rule, other, shared]
-  const raw = [
-    { ...rule, bot: { __jsExpr: 'process.env.BOT' } },
-    other,
-    { ...shared, extra: true },
-  ]
   const move = (source, target, previous = current) =>
-    moveRule(raw, current, { source, target, previous })
-  assert.deepEqual(move('group', 'shared'), [other, raw[2], raw[0]])
-  assert.deepEqual(move('shared', 'group'), [raw[2], raw[0], other])
+    moveRule(current, { source, target, previous })
+  assert.deepEqual(move('group', 'shared'), [other, current[2], current[0]])
+  assert.deepEqual(move('shared', 'group'), [current[2], current[0], other])
   assert.throws(() => move('group', 'shared', [other, rule, shared]), /已变化/)
   assert.throws(
     () => move('group', 'shared', [rule, other, { ...shared, writable: true }]),
