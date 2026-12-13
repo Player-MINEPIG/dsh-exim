@@ -4,7 +4,7 @@ import { Accounts, DefaultRule } from './accounts.jsx'
 import { Duration, durations, Hours, toolNames } from './controls.jsx'
 import { creation, choices, botOf } from './settings.js'
 
-export const inject = ['slots', 'uiWorkspace']
+export const inject = ['slots', 'uiWorkspace', 'layout']
 export function apply(ctx) {
   const id = 'dsh-exim'
   ctx.slots.inject('sidebar.panellist', () =>
@@ -32,7 +32,10 @@ export function apply(ctx) {
       {
         name: 'main',
         key: id,
-        inject: () => ({ open: (id) => ctx.uiWorkspace.openSession(id) }),
+        inject: () => ({
+          openBots: () => ctx.layout.selectPanel('im-bots'),
+          open: (id) => ctx.uiWorkspace.openSession(id),
+        }),
       },
       Panel,
     ),
@@ -753,7 +756,7 @@ function status(s) {
         ? '工作中'
         : '聊天'
 }
-function Panel({ open }) {
+function Panel({ open, openBots }) {
   const [page, navigate] = useState(pages[0])
   const [query, search] = useState('')
   const [filter, select] = useState('全部')
@@ -788,16 +791,15 @@ function Panel({ open }) {
       const value = await response.json()
       if (!response.ok) throw Error(value.error || '请求失败')
       if (pending.current !== request) return false
-      if (body?.action === 'credentials')
-        notify('凭据已保存。请在对应平台确认连接。')
-      if (body?.action === 'toggle') notify('机器人启停设置已应用。')
-      if (body?.action === 'ruleTemplate') notify('默认接入规则已保存。')
-      if (value.reload) {
-        if (body?.action !== 'credentials') notify('接入规则已保存。')
-        pending.current = null
-        await run()
-        return true
-      }
+      if (body?.action === 'access') notify('官方名单已保存。')
+      if (body?.action === 'manage')
+        notify(body.enabled ? '已开启群聊托管。' : '已恢复官方路由。')
+      if (
+        ['rule', 'moveRule', 'applyDefaultRule', 'ruleTemplate'].includes(
+          body?.action,
+        )
+      )
+        notify('群聊规则已保存。')
       reportRead('')
       set(value)
       return true
@@ -862,7 +864,12 @@ function Panel({ open }) {
         {data && (
           <fieldset disabled={busy}>
             <div hidden={page !== pages[1]}>
-              <Accounts data={formData} run={run} Settings={Settings} />
+              <Accounts
+                openBots={openBots}
+                data={formData}
+                run={run}
+                Settings={Settings}
+              />
             </div>
             <div hidden={page !== pages[2]}>
               <p>
@@ -902,7 +909,9 @@ function Panel({ open }) {
               {!subjects.length ? (
                 <div className="ex-empty">
                   <strong>暂无聊天</strong>
-                  <p>官方 IM 接纳首条消息后，聊天会出现在这里。</p>
+                  <p>
+                    请在「机器人配置」开启托管，收到符合规则的首条消息后，聊天会出现在这里。
+                  </p>
                   <button
                     className="primary"
                     onClick={() => navigate(pages[1])}
@@ -958,7 +967,7 @@ function Panel({ open }) {
                       {s.key.startsWith('qq:') && s.key.includes('|group:') && (
                         <small>
                           若只收到 @，请在手机 QQ
-                          群内允许机器人获取全部消息，并在接入规则中保存全部消息。保持接收期间无需另开主动接话。
+                          群内允许机器人获取全部消息，并在群聊规则中接收全部消息。保持接收期间无需另开主动接话。
                         </small>
                       )}
                       <div className="ex-session">
@@ -1000,7 +1009,7 @@ function Panel({ open }) {
                       </div>
                       {!s.canSend && (
                         <p role="alert">
-                          接入规则未允许发送消息。请在「机器人配置」中调整后再绑定。
+                          请检查账号启停、托管、官方名单与群聊发送权限。迁移后请先在群内发一条消息。
                         </p>
                       )}
                       {s.active && !s.active.writable && (

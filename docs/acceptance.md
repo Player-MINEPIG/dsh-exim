@@ -2,6 +2,12 @@
 
 [中文](acceptance.zh.md) · [Reproduction](guide.md)
 
+## Official bot integration, 2026-12-13
+
+This section supersedes the earlier RC1 static account setup below. On Node 24.23.0 with DSH and official IM 0.3.0-rc.1, all 65 tests passed without skips and the client built successfully. An isolated Web profile used QQ loopback and a disabled Feishu test account. No live chats were connected.
+
+Official renames, allowlist updates, stale edit rejection, one-time rule import, opt-in, reordering and restart recovery passed. Either layer could block replies. Revoking official send permission during a task prevented its result from being sent. Recreating a bot with the same application ID preserved rules and required fresh opt-in. Browser checks covered editing allowlists in the plugin, verifying the chat count in the official panel and switching management on and off.
+
 ## DSH 0.3.0-rc.1, 2026-12-13
 
 Node 24.23.0 with DSH and official IM 0.3.0-rc.1 passed all 64 tests including official adapters and the task package's owner route. The client built successfully. Isolated Web profiles passed the smoke suite with both the source tree and the development package installed through the official CLI. QQ HTTP and model calls used loopback fixtures. This run used no live chats.

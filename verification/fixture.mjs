@@ -8,6 +8,7 @@ const { LlmAdapter } = await import(
 export const inject = [
   'llm',
   'im',
+  'imConnector',
   'tools',
   'agents',
   'agentPresets',
@@ -16,6 +17,26 @@ export const inject = [
 export async function apply(ctx) {
   if (!ctx.workspaceRegistry.list().length)
     await ctx.workspaceRegistry.create(process.env.DSH_HOME, 'Exim test')
+  // Register the official QQ adapter with loopback transport only.
+  const { default: adapter } = await import(
+    '@deepseek-ai/cordis-plugin-im-adapter-qq'
+  )
+  const connector = ctx.imConnector
+  ctx.effect(() =>
+    connector.registerPlatform({
+      id: 'qq',
+      adapter,
+      options: (x) => x,
+      satoriId: (id) => 'qq:' + id,
+      adapterConfig: (bot, options, secret) => ({
+        appId: bot.appId,
+        secret,
+        transport: 'none',
+        baseUrl: 'http://127.0.0.1:' + process.env.EXIM_PORT + '/',
+        tokenUrl: 'http://127.0.0.1:' + process.env.EXIM_PORT + '/token',
+      }),
+    }),
+  )
   const sent = []
   const references = {}
   ctx.effect(() => ctx.im.sources.provide({ id: 'external', bot: 'qq:other' }))
@@ -149,13 +170,45 @@ export async function apply(ctx) {
         if (url.pathname === '/references')
           return res.end(JSON.stringify(references))
         if (url.pathname === '/sent') return res.end(JSON.stringify(sent))
-        if (url.pathname === '/identify') {
-          ctx.im.bot('qq:123|group:test').user = {
-            id: 'bot',
-            name: '测试机器人',
-            isBot: true,
-          }
+        if (url.pathname === '/pending')
+          return res.end(JSON.stringify(ctx.im.status().pendingMessages))
+        if (url.pathname === '/remove') {
+          await connector.remove(connector.list()[0].id)
           return res.end('true')
+        }
+        if (url.pathname === '/lark') {
+          await connector.create({
+            platform: 'lark',
+            appId: 'cli_fixture',
+            secret: 'lark-fixture-secret',
+            label: '飞书测试',
+            enabled: false,
+            access: { chats: [], users: [], writable: false },
+          })
+          return res.end('true')
+        }
+        if (url.pathname === '/create') {
+          await connector.create({
+            platform: 'qq',
+            appId: '123',
+            secret: 'fixture-secret',
+            label: '测试机器人',
+            access: { chats: [], users: [], writable: true },
+          })
+          return res.end('true')
+        }
+        if (url.pathname === '/official') {
+          const [bot] = connector.list()
+          if (url.searchParams.has('rename'))
+            await connector.update(bot.id, { label: '改名测试' })
+          if (url.searchParams.has('write'))
+            await connector.update(bot.id, {
+              access: {
+                ...bot.access,
+                writable: url.searchParams.get('write') === '1',
+              },
+            })
+          return res.end(JSON.stringify(connector.get(bot.id).access))
         }
         if (url.pathname === '/inject') {
           const bot = ctx.im.bot('qq:123|group:test')

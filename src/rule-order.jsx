@@ -61,7 +61,7 @@ export function RuleOrder({ rules, allRules, run, children }) {
           (to + 1) +
           ' 位？\n' +
           shared +
-          '保存顺序会重新加载官方 IM 服务。',
+          '保存后立即按新顺序匹配。',
       )
     ) {
       showControls(null)

@@ -1,41 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
 
-// Only the two official adapter types are addressable through this API.
-const adapters = new Map([
-  ['@deepseek-ai/cordis-plugin-im-adapter-lark', ['lark', 'appSecret']],
-  ['@deepseek-ai/cordis-plugin-im-adapter-qq', ['qq', 'secret']],
-])
-function entries(ctx) {
-  return ctx.get('configEditor')?.entries() ?? []
-}
-// RC1 still resolves profile expressions on the IM row, but no longer
-// registers those rules. Keep the profile as the single editable copy.
-export function configuredSources(im) {
-  return im.config.sources ?? []
-}
-export function provideSources(im) {
-  const withdraw = []
-  const dispose = () => {
-    for (const remove of withdraw.splice(0)) remove()
-  }
-  try {
-    for (const source of configuredSources(im))
-      withdraw.push(im.sources.provide(source))
-    return dispose
-  } catch (error) {
-    dispose()
-    throw error
-  }
-}
-function appId(entry) {
-  const raw = entry.options.config?.appId
-  try {
-    const value = raw?.__jsExpr ? entry.evaluate(raw.__jsExpr) : raw
-    return typeof value === 'string' ? value : ''
-  } catch {
-    return ''
-  }
-}
 function publicRule({ id, bot, chats, users, writable, store }) {
   return {
     id,
@@ -69,32 +33,6 @@ export function ruleTemplate(value) {
     store,
   }
 }
-export function accounts(ctx) {
-  const rows = entries(ctx)
-  const connected = ctx.get('satori')?.bots ?? []
-  return {
-    adapters: rows
-      .filter((e) => adapters.has(e.options.name))
-      .map((e) => {
-        const [platform] = adapters.get(e.options.name)
-        const id = appId(e)
-        const bot = id ? platform + ':' + id : null
-        return {
-          entry: e.options.id,
-          platform,
-          appId: id,
-          bot,
-          name: connected.find((b) => b.id === bot)?.user?.name?.trim() || '',
-          enabled: !e.disabled,
-        }
-      }),
-    rules: configuredSources(ctx.im).map(publicRule),
-    canToggle: !!ctx.get('pluginManager'),
-    canEditRules: rows.some(
-      (e) => e.options.id === 'im' && e.options.name === '@deepseek-ai/dsh-im',
-    ),
-  }
-}
 function list(value) {
   if (value === null) return undefined
   if (
@@ -105,16 +43,14 @@ function list(value) {
     throw Error('请填写允许的 ID，或明确选择不限制')
   return [...new Set(value.map((x) => x.trim()))]
 }
-export function updateRules(raw, current, { previous, rule }) {
-  if (!Array.isArray(raw) || raw.length !== current.length)
-    throw Error('请在官方配置中编辑动态规则')
+export function updateRules(current, { previous, rule }) {
   const index = previous ? current.findIndex((r) => r.id === previous.id) : -1
   if (
     previous &&
     (index < 0 || !isDeepStrictEqual(publicRule(current[index]), previous))
   )
     throw Error('规则已变化，请刷新后重试')
-  const next = [...raw]
+  const next = [...current]
   if (!rule) {
     if (index < 0) throw Error('规则不存在')
     next.splice(index, 1)
@@ -136,7 +72,7 @@ export function updateRules(raw, current, { previous, rule }) {
       : current.some((r) => r.id === id) || !/^(qq|lark):[^|\s]+$/.test(bot)
   )
     throw Error('请检查机器人和规则名称')
-  const row = index < 0 ? { id, bot } : { ...raw[index] }
+  const row = index < 0 ? { id, bot } : { ...current[index] }
   for (const k of ['chats', 'users']) {
     if (previous && JSON.stringify(previous[k]) === JSON.stringify(rule[k]))
       continue
@@ -150,9 +86,7 @@ export function updateRules(raw, current, { previous, rule }) {
   else next[index] = row
   return next
 }
-export function moveRule(raw, current, { previous, source, target }) {
-  if (!Array.isArray(raw) || raw.length !== current.length)
-    throw Error('请在官方配置中编辑动态规则')
+export function moveRule(current, { previous, source, target }) {
   if (!isDeepStrictEqual(current.map(publicRule), previous))
     throw Error('接入规则已变化，请刷新后重新排序')
   const ids = current.map((row) => row.id)
@@ -160,113 +94,145 @@ export function moveRule(raw, current, { previous, source, target }) {
   const to = ids.indexOf(target)
   if (new Set(ids).size !== ids.length || from < 0 || to < 0 || from === to)
     throw Error('请检查规则名称和目标位置')
-  // Move the original row across its target, preserving expressions and hidden fields.
-  const next = [...raw]
+  const next = [...current]
   next.splice(from, 1)
-  next.splice(to, 0, raw[from])
+  next.splice(to, 0, current[from])
   return next
 }
-async function editRule(ctx, body) {
-  const editor = ctx.get('configEditor')
-  const entry = entries(ctx).find(
-    (e) => e.options.id === 'im' && e.options.name === '@deepseek-ai/dsh-im',
-  )
-  if (!entry) throw Error('未找到官方 IM 配置')
-  const before = structuredClone(entry.options.config?.sources ?? [])
-  let validation
-  try {
-    await editor.editRow(entry, (raw) => {
-      try {
-        if (!isDeepStrictEqual(before, raw.sources ?? []))
-          throw Error('接入规则已变化，请刷新后重试')
-        if (!body.previous && body.rule && ctx.im.sources.get(body.rule.id))
-          throw Error('接入规则名称已被占用，请更换名称')
-        const update = body.action === 'moveRule' ? moveRule : updateRules
-        return {
-          ...raw,
-          sources: update(raw.sources ?? [], configuredSources(ctx.im), body),
-        }
-      } catch (e) {
-        validation = e
-        throw e
-      }
-    })
-  } catch {
-    throw validation ?? Error('接入规则保存失败，请检查官方 IM 配置')
-  }
-  return { reload: true }
+
+// Connector owns identity, credentials, transport and baseline admission.
+// Local rules only narrow messages that the official host already admitted.
+const supported = (bot) => ['lark', 'qq'].includes(bot?.platform)
+const includes = (ids, id) => !ids?.length || ids.includes(id)
+const sourceId = (bot) => 'im-connector:' + bot.id
+
+export function initAccounts(im, state) {
+  state.managed ??= {}
+  if (state.rules !== undefined) return
+  const legacy = im.config.sources ?? []
+  for (const row of legacy) im.sources.check(row)
+  state.rules = legacy.map(publicRule)
 }
-async function createRule(ctx, bot, template) {
-  const rules = configuredSources(ctx.im)
-  if (rules.some((r) => r.bot === bot)) return
+
+function baseline(bot) {
+  const { chats, users, writable } = bot.access
+  return {
+    chats: chats.length ? chats : null,
+    users: users.length ? users : null,
+    writable,
+  }
+}
+
+export function accounts(ctx, state) {
+  return {
+    adapters: ctx.imConnector
+      .list()
+      .filter(supported)
+      .map((bot) => ({
+        entry: bot.id,
+        bot: bot.satoriId,
+        name: bot.label,
+        platform: bot.platform,
+        appId: bot.appId,
+        enabled: bot.enabled,
+        status: ctx.imConnector.state(bot.id).kind,
+        source: sourceId(bot),
+        managed: state.managed[bot.satoriId] === bot.id,
+        dispatcher: !!bot.access.dispatch,
+        access: baseline(bot),
+        updatedAt: bot.updatedAt,
+      })),
+    rules: state.rules.map(publicRule),
+  }
+}
+
+function addDefault(state, bot) {
+  const template = state.ruleTemplate ?? defaultRule
+  if (!template.enabled || state.rules.some((r) => r.bot === bot)) return
   const base = 'default-' + bot.replace(':', '-')
   let id = base
-  for (let n = 2; ctx.im.sources.get(id); n++) id = base + '-' + n
-  return editRule(ctx, {
-    previous: null,
-    rule: { ...template, id, bot },
-  })
+  for (let n = 2; state.rules.some((r) => r.id === id); n++) id = base + '-' + n
+  state.rules = updateRules(state.rules, { rule: { ...template, id, bot } })
 }
-export async function changeAccount(ctx, body, template = defaultRule) {
-  const editor = ctx.get('configEditor')
-  if (!editor) throw Error('DSH 配置编辑服务不可用')
-  if (body.action === 'rule' || body.action === 'moveRule')
-    return editRule(ctx, body)
-  const entry = entries(ctx).find(
-    (e) => e.options.id === body.entry && adapters.has(e.options.name),
-  )
-  if (!entry || appId(entry) !== body.previousId)
-    throw Error('账号已变化，请刷新')
-  if (body.action === 'toggle') {
-    const manager = ctx.get('pluginManager')
-    const row = (await manager?.listPlugins())?.find(
-      (r) =>
-        r.patchId === entry.options.id && r.moduleName === entry.options.name,
-    )
-    if (!row?.entryId || typeof body.enabled !== 'boolean')
-      throw Error('此适配器无法在当前实例切换')
-    const result = await manager.setPluginEnabled(row.entryId, body.enabled)
-    if (result.application === 'restart-required')
-      throw Error('已保存，重启 DSH 后生效')
-    if (result.application !== 'applied')
-      throw Error('未能应用启停设置，请检查官方插件状态')
+
+export async function changeAccount(ctx, state, body) {
+  if (body.action === 'moveRule') {
+    state.rules = moveRule(state.rules, body)
     return
   }
-  const [platform, key] = adapters.get(entry.options.name)
-  if (body.action === 'applyDefaultRule') {
-    if (!body.previousId || !template.enabled)
-      throw Error('默认接入规则未启用或账号未配置')
-    return createRule(ctx, platform + ':' + body.previousId, template)
+  if (body.action === 'rule') {
+    state.rules = updateRules(state.rules, body)
+    return
   }
+  const bot = ctx.imConnector.get(body.entry)
   if (
-    typeof body.appId !== 'string' ||
-    !body.appId ||
-    /[|\s]/.test(body.appId) ||
-    typeof body.secret !== 'string'
+    !supported(bot) ||
+    bot.satoriId !== body.bot ||
+    bot.updatedAt !== body.updatedAt
   )
-    throw Error('请检查应用 ID 和密钥')
-  if (body.appId !== body.previousId && !body.secret.trim())
-    throw Error('更换账号时请填写对应密钥')
-  try {
-    await editor.editRow(entry, (raw) => {
-      if (appId(entry) !== body.previousId) throw Error('账号已变化')
-      return {
-        ...raw,
-        ...(body.appId !== body.previousId ? { appId: body.appId } : {}),
-        ...(body.secret ? { [key]: body.secret } : {}),
-      }
+    throw Error('官方机器人配置已变化，请刷新后重试')
+  if (body.action === 'access') {
+    if (!isDeepStrictEqual(baseline(bot), body.previous))
+      throw Error('官方接入范围已变化，请刷新后重试')
+    const chats = list(body.values.chats) ?? []
+    const users = list(body.values.users) ?? []
+    // Access is replaced wholesale by RC1. Preserve the dispatcher and send grant.
+    await ctx.imConnector.update(bot.id, {
+      access: { ...bot.access, chats, users },
     })
-  } catch {
-    throw Error('凭据保存失败，请检查应用 ID、密钥和适配器状态')
+    return
   }
-  if (template.enabled && body.appId !== body.previousId) {
-    try {
-      return await createRule(ctx, platform + ':' + body.appId, template)
-    } catch (error) {
-      throw Error(
-        '凭据已保存，默认规则创建失败。请在该机器人的接入规则中重试。' +
-          error.message,
-      )
-    }
+  if (body.action === 'manage' && typeof body.enabled === 'boolean') {
+    if (body.previous !== (state.managed[bot.satoriId] === bot.id))
+      throw Error('托管状态已变化，请刷新后重试')
+    if (body.enabled) {
+      if (!state.rules.some((r) => r.bot === '*'))
+        addDefault(state, bot.satoriId)
+      state.managed[bot.satoriId] = bot.id
+    } else delete state.managed[bot.satoriId]
+    return
+  }
+  if (body.action === 'applyDefaultRule') return addDefault(state, bot.satoriId)
+  throw Error('请在官方机器人页面管理账号')
+}
+
+export function managedSource(state, chat) {
+  const entry = state.managed[chat.bot]
+  return !!entry && chat.source === 'im-connector:' + entry
+}
+
+export function admission(ctx, state, chat, sender) {
+  if (!chat || !managedSource(state, chat)) return
+  const bot = ctx.imConnector.get(state.managed[chat.bot])
+  if (!bot?.enabled || bot.satoriId !== chat.bot) return
+  const source = ctx.im.sources.get(chat.source)
+  if (
+    source?.bot !== chat.bot ||
+    !includes(source.chats, chat.ref.id) ||
+    ctx.imConnector.state(bot.id).kind !== 'running'
+  )
+    return
+  const rules = state.rules.filter(
+    (r) =>
+      (r.bot === '*' || r.bot === chat.bot) && includes(r.chats, chat.ref.id),
+  )
+  const match = (id) => rules.find((r) => includes(r.users, id))
+  const writable = source.writable && bot.access.writable
+  if (sender !== undefined) {
+    if (!includes(source.users, sender)) return
+    const rule = match(sender)
+    if (rule) return { store: rule.store, writable: writable && rule.writable }
+    return
+  }
+  // A manual binding needs one eligible sender. A senderless turn must
+  // respect every reachable rule, including earlier read-only exceptions.
+  const senders = source.users?.length
+    ? source.users
+    : new Set([undefined, ...rules.flatMap((r) => r.users ?? [])])
+  const reachable = [...senders].map(match).filter(Boolean)
+  if (!reachable.length) return
+  return {
+    canBind: writable && reachable.some((r) => r.writable),
+    writable: writable && reachable.every((r) => r.writable),
   }
 }
