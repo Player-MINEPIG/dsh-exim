@@ -61,9 +61,10 @@ export function grants(ctx) {
     await Promise.all(pending)
   })
 
-  // IM applies an immutable inherited mask on open. Restrictions intersect.
-  // Supply only newly granted, missing definitions from the same preset at
-  // Agent scope. Do not register copies globally or change another Agent.
+  // IM masks inherited registrations when it opens the session. An Agent's
+  // own registrations (e.g. workspace plugins) are exempt from that mask.
+  // Select only approved definitions from the bound preset. The same view
+  // serves declarations and execution, and reads the provider on every call.
   async function apply(agent, composition) {
     const allow = composition.restrict.allow
     if (allow.some((name) => !safeTools.includes(name)))
@@ -76,30 +77,31 @@ export function grants(ctx) {
       live.set(agent, entry)
       const previous = old?.remove?.()
       old?.release()
-      await previous
-      const missing = allow.filter((name) => !ctx.tools.get(name, agent))
-      if (missing.length) {
-        const extra = new Map()
-        const refresh = () => {
-          extra.clear()
-          for (const name of missing) {
-            const tool = ctx.tools.get(name, lease.key)
-            if (tool) extra.set(name, tool)
+      let root
+      const remove = agent.ctx.tools.setHosts({
+        register() {
+          throw Error('群聊工具只能由预设提供')
+        },
+        include(source) {
+          root = source
+          return () => {
+            root = undefined
           }
-        }
-        refresh()
-        const remove = agent.ctx.tools.include({
-          get: (name) => extra.get(name),
-          getAll: () => [...extra.values()],
-        })
-        const off = agent.ctx.on('tools/change', refresh)
-        entry.remove = () => {
-          off()
-          remove()
-          return lease[Symbol.asyncDispose]()
-        }
-        retained = true
+        },
+        get(name, scope) {
+          if (scope === agent && allow.includes(name))
+            return root?.get(name, lease.key)
+        },
+        getAll(scope) {
+          return allow.map((name) => this.get(name, scope)).filter(Boolean)
+        },
+      })
+      entry.remove = () => {
+        remove()
+        return lease[Symbol.asyncDispose]()
       }
+      retained = true
+      await previous
       const names = ctx.tools.getAll(agent).map((tool) => tool.name)
       if (!sameTools(names, allow))
         throw Error('会话实际工具与授权不一致，请检查预设和工具服务')

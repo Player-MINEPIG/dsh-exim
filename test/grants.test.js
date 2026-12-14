@@ -80,6 +80,8 @@ test('roll back every live and durable grant when another chat or the local save
       const agent = { visible: active.tools, model: { current: () => ({}) } }
       agent.ctx = {
         tools: {
+          setHosts: (registry) =>
+            registry.include({ get: (name) => ({ name }) }),
           restrict: ({ allow }) => {
             agent.visible = allow
             return () => {}

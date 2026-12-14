@@ -37,6 +37,25 @@ export async function apply(ctx) {
     }),
   )
   const sent = []
+  // Workspace integrations can register directly on an Agent. These tools
+  // must stay out of both chat declarations and dispatch, even after restore.
+  ctx.on('agent/created', ({ agent }) => {
+    for (const name of ['dmc_read_item', 'dmc_submit_result'])
+      agent.ctx.tools.register({
+        name,
+        description: 'Workspace-only fixture',
+        parameters: {
+          type: 'object',
+          properties: {},
+          additionalProperties: false,
+        },
+        output: {
+          schema: { type: 'string' },
+          render: (_, text) => [{ type: 'text', text }],
+        },
+        execute: async () => 'unexpected workspace access',
+      })
+  })
   let requestedTools
   const references = {}
   ctx.effect(() => ctx.im.sources.provide({ id: 'external', bot: 'qq:other' }))
@@ -136,6 +155,8 @@ export async function apply(ctx) {
       ['exim_web_read', { url: 'http://127.0.0.1/' }],
       ['exim_send_file', { name: 'note.md' }],
       ['shell', { command: 'pwd' }],
+      ['dmc_read_item', {}],
+      ['dmc_submit_result', {}],
     ]) {
       const {
         results: [{ result }],
