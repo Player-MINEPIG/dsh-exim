@@ -244,7 +244,13 @@ try {
   assert.ok(form.safeTools.includes('im_history'))
   assert.deepEqual(
     form.safeTools.filter((name) => name.startsWith('mcp__')),
-    bili ? ['mcp__exim_bili__frames', 'mcp__exim_bili__subtitle'] : [],
+    bili
+      ? [
+          'mcp__exim_bili__frames',
+          'mcp__exim_bili__subtitle',
+          'mcp__exim_bili__search',
+        ]
+      : [],
   )
   await assert.rejects(
     api({
@@ -336,6 +342,37 @@ try {
   await api({ action: 'settings', key, values: { tools } })
   await checkGrants(original.id, tools)
   await probe(tools)
+  if (bili) {
+    await api({
+      action: 'settings',
+      key,
+      values: { tools, receiveEnabled: false },
+    })
+    for (const ark of [
+      {
+        ark_type: 'tuwen',
+        fields: { jump_url: 'https://bili2233.cn/T123abc' },
+      },
+      {
+        ark_type: 'miniapp',
+        fields: { source: '哔哩哔哩', title: '无链接测试标题' },
+      },
+    ]) {
+      await fixture(
+        'inject?' +
+          new URLSearchParams({
+            ordinary: '1',
+            text: '卡片',
+            sender: 'member',
+            ark: JSON.stringify(ark),
+          }),
+      )
+    }
+    await until(async () => (await subject()).pendingCount === 2)
+    await inject('视频卡片测试')
+    await until(async () => (await fixture('sent')).includes('已识别两种分享'))
+    await until(async () => !(await subject()).task)
+  }
   if (bili && process.env.EXIM_BILI_BV)
     assert.deepEqual(
       await fixture(
