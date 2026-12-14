@@ -340,6 +340,7 @@ test('unbound identity replies require a writable source and quote the request',
   const io = host(
     {
       on() {},
+      effect() {},
       tools: { register() {}, guard() {} },
       imConnector: {
         get: () => ({ enabled: true, satoriId: source.bot, access: source }),
@@ -475,6 +476,7 @@ test('host denies further tools during termination and restores access for later
   host(
     {
       on() {},
+      effect() {},
       agents: { get() {} },
       imConnector: {
         get: () => ({

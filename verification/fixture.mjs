@@ -18,9 +18,8 @@ export async function apply(ctx) {
   if (!ctx.workspaceRegistry.list().length)
     await ctx.workspaceRegistry.create(process.env.DSH_HOME, 'Exim test')
   // Register the official QQ adapter with loopback transport only.
-  const { default: adapter } = await import(
-    '@deepseek-ai/cordis-plugin-im-adapter-qq'
-  )
+  const { default: adapter } =
+    await import('@deepseek-ai/cordis-plugin-im-adapter-qq')
   const connector = ctx.imConnector
   ctx.effect(() =>
     connector.registerPlatform({
@@ -38,6 +37,7 @@ export async function apply(ctx) {
     }),
   )
   const sent = []
+  let requestedTools
   const references = {}
   ctx.effect(() => ctx.im.sources.provide({ id: 'external', bot: 'qq:other' }))
   ctx.llm.registerAdapter(
@@ -47,9 +47,16 @@ export async function apply(ctx) {
         return [this.resolveModel()]
       }
       resolveModel() {
-        return { id: 'test', provider: 'fixture', name: 'test', inputModalities: ['text', 'image'] }
+        return {
+          id: 'test',
+          provider: 'fixture',
+          name: 'test',
+          inputModalities: ['text', 'image'],
+        }
       }
       async *stream(options) {
+        if (JSON.stringify(options.messages.at(-1)).includes('grant probe'))
+          requestedTools = (options.tools ?? []).map((tool) => tool.name)
         if (JSON.stringify(options.messages).includes('slow request'))
           await delay(2500)
         const input = JSON.stringify(
@@ -93,15 +100,19 @@ export async function apply(ctx) {
     if (!agent) return null
     const names = ctx.tools.getAll(agent).map((x) => x.name)
     if (video) {
-      const { results: [{ result }] } = await ctx.tools.execute({
+      const {
+        results: [{ result }],
+      } = await ctx.tools.execute({
         agent,
         signal: AbortSignal.timeout(40000),
-        calls: [{
-          type: 'tool-call',
-          id: crypto.randomUUID(),
-          name: 'mcp__exim_bili__frames',
-          arguments: JSON.stringify({ video, num: 3 }),
-        }],
+        calls: [
+          {
+            type: 'tool-call',
+            id: crypto.randomUUID(),
+            name: 'mcp__exim_bili__frames',
+            arguments: JSON.stringify({ video, num: 3 }),
+          },
+        ],
       })
       return result.content.map((block) =>
         block.text?.startsWith('[image unavailable:') ? block.text : block.type,
@@ -149,6 +160,21 @@ export async function apply(ctx) {
       res.setHeader('Content-Type', 'application/json')
       try {
         const url = new URL(req.url, 'http://localhost')
+        if (url.pathname === '/grants') {
+          const current = ctx.im.sessions
+            .list({ owner: 'dsh-exim' })
+            .find((r) => r.bindings.length)
+          const agent = ctx.agents.get(current.sessionId)
+          return res.end(
+            JSON.stringify({
+              id: current.sessionId,
+              model: agent.model.current()?.model,
+              stored: current.composition.restrict.allow,
+              requestedTools,
+              names: ctx.tools.getAll(agent).map((tool) => tool.name),
+            }),
+          )
+        }
         if (url.pathname === '/sources')
           return res.end(JSON.stringify(ctx.im.sources.list().map((x) => x.id)))
         if (url.pathname === '/external') {
@@ -184,7 +210,9 @@ export async function apply(ctx) {
           }
         }
         if (url.pathname === '/permissions')
-          return res.end(JSON.stringify(await permissions(url.searchParams.get('video'))))
+          return res.end(
+            JSON.stringify(await permissions(url.searchParams.get('video'))),
+          )
         if (url.pathname === '/references')
           return res.end(JSON.stringify(references))
         if (url.pathname === '/sent') return res.end(JSON.stringify(sent))

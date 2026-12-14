@@ -30,9 +30,11 @@ Global defaults cover hosted-session creation, the decision model, context rules
 
 | Configuration | When changes take effect |
 |---|---|
-| Hosted-session creation settings | Resolve these when creating a session. Changes at any level apply only to future sessions. Existing sessions retain their creation settings. |
+| Workspace, Agent preset, initial provider and model | Changes at any level apply only to future sessions. |
+| Tool permissions | Saving a grant change updates active writable sessions that use this setting, including inheriting chats. Preserve the session ID, context, character and selected model. The next model request sees the new tools. Revocation immediately blocks new calls. |
 | Decision model, context rules and participation rules | Global changes immediately reach every subject inheriting the field, including active subjects. Clearing an override immediately restores the effective parent value. |
 
+- Preserve existing session grants on upgrade. Allow the owner to sync previously saved permissions to a specific active session. Synced grants survive restarts. Unrelated edits must never expand access.
 - New sessions select workspace, Agent preset, provider, model and tools. Recheck both official and local send permission before replies, command acknowledgments and proactive messages. Creating a binding requires send permission. Tools control explicit queries. Context policy controls automatic background.
 - All four decisions share a model. Follow the bound session by default, using the historical session for its summary, or select a provider and model together. Each task has its own conditions and prompt.
 - Automatic creation and binding applies to unbound, unpaused chats. Manual unbinding pauses the chat until manual binding or resumption. Resumption applies the effective policy to subsequent messages.

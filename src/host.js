@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
 import { availableTools, safeTools } from './catalog.js'
+import { checkImages, grants } from './grants.js'
 import { biliTools } from './bili.js'
 import { admission } from './accounts.js'
-import { isBlocked, routes } from './settings.js'
+import { isBlocked, routes, sameTools } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
+  const access = grants(ctx)
   const subject = (id) =>
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
   // Drop host UI instructions before Tavern assembles the selected character.
@@ -76,7 +78,7 @@ export function host(ctx, state) {
     await waitForBili(restrict.allow)
     if (ctx.agentPresets.composedPreset(agent.ctx) !== agentPreset)
       await ctx.agentPresets.select(agent, agentPreset)
-    agent.ctx.tools.restrict(restrict)
+    await access.apply(agent, composition)
   }
   ctx.on('agent/created', ({ agent }) => restrictRestored(agent))
   const visible = async (row, current) =>
@@ -155,6 +157,17 @@ export function host(ctx, state) {
   })
   return {
     subject,
+    updateTools: access.update,
+    current(row) {
+      const agent = row && ctx.agents.get(row.id)
+      if (!agent) return
+      const { model, provider } = agent.model.current() ?? row.composition
+      return {
+        model,
+        provider,
+        tools: ctx.tools.getAll(agent).map((t) => t.name),
+      }
+    },
     async restrictLive() {
       for (const s of Object.values(state.subjects)) {
         for (const row of [...s.history, s.active]) {
@@ -198,7 +211,12 @@ export function host(ctx, state) {
         throw Error('绑定冲突')
       if (!record.bindings.length) await this.attach(s, row)
       await waitForBili(row.tools)
-      await sessions.agent(row.id)
+      if (!sameTools(record.composition.restrict.allow, row.tools)) {
+        // The local snapshot commits last. Recover interrupted batch saves.
+        const latest = sessions.get(row.id)
+        await sessions.ensure({ ...latest, composition: row.composition })
+        await access.apply(await sessions.agent(row.id), row.composition)
+      } else await sessions.agent(row.id)
       return s.task && sessions.deliveredTo(record.key, s.task.id) === row.id
     },
     get: (key) => im.history.get(key),
@@ -238,11 +256,7 @@ export function host(ctx, state) {
         if (c.tools.some((t) => !available.includes(t)))
           throw Error('当前可用群聊工具为 ' + available.join(', '))
         const tools = c.tools
-        if (tools.includes('mcp__exim_bili__frames')) {
-          const info = await ctx.llm.resolveModelInfo(provider, model)
-          if (!info.inputModalities?.includes('image'))
-            throw Error('B 站看画面需要支持图片输入的会话模型')
-        }
+        await checkImages(ctx, tools, { provider, model })
         record = await sessions.ensure({
           key: 'exim:' + randomUUID(),
           owner: 'dsh-exim',
@@ -262,15 +276,24 @@ export function host(ctx, state) {
         })
       }
       const agent = await sessions.agent(record.sessionId)
+      if (id) {
+        // Restoring history must not restore revoked grants or silently add
+        // permissions the historical binding never had.
+        const before = record.composition.restrict.allow
+        const allow = before.filter((name) => c.tools.includes(name))
+        if (!sameTools(before, allow)) {
+          const composition = { ...record.composition, restrict: { allow } }
+          try {
+            await access.apply(agent, composition)
+            record = await sessions.ensure({ ...record, composition })
+          } catch (error) {
+            await access.apply(agent, record.composition)
+            throw error
+          }
+        }
+      }
       const exposed = ctx.tools.getAll(agent).map((tool) => tool.name)
-      if (
-        exposed.some(
-          (name) => !record.composition.restrict.allow.includes(name),
-        ) ||
-        record.composition.restrict.allow.some(
-          (name) => !exposed.includes(name),
-        )
-      )
+      if (!sameTools(exposed, record.composition.restrict.allow))
         throw Error('实际工具与白名单不一致，请选择 exim-chat 并核对工具')
       if (!id) {
         const { agentPreset, provider, model } = record.composition

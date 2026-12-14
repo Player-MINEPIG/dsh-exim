@@ -312,8 +312,52 @@ try {
     /群聊指令.*无此指令权限.*请求已入队.*撤回失败.*已撤回.*Fixture response/s,
   )
   const tools = form.safeTools.filter((name) => name !== 'im_members')
+  const original = (await subject()).active
+  const checkGrants = async (id, expected) => {
+    const live = await fixture('grants')
+    assert.equal(live.id, id)
+    assert.equal(live.model, 'test')
+    assert.deepEqual(live.names.sort(), [...expected].sort())
+    assert.deepEqual(live.stored, expected)
+    assert.deepEqual((await subject()).active.tools, expected)
+  }
+  const probe = async (expected) => {
+    const count = (await fixture('sent')).length
+    await inject('grant probe')
+    await until(
+      async () =>
+        (await fixture('sent')).length > count && !(await subject()).task,
+    )
+    assert.deepEqual(
+      (await fixture('grants')).requestedTools.sort(),
+      [...expected].sort(),
+    )
+  }
   await api({ action: 'settings', key, values: { tools } })
+  await checkGrants(original.id, tools)
+  await probe(tools)
+  if (bili && process.env.EXIM_BILI_BV)
+    assert.deepEqual(
+      await fixture(
+        'permissions?video=' + encodeURIComponent(process.env.EXIM_BILI_BV),
+      ),
+      ['text', 'image', 'image', 'image'],
+    )
+  await api({ action: 'settings', key, values: { tools: [] } })
+  await checkGrants(original.id, [])
+  await probe([])
+  await assert.rejects(
+    api({ action: 'syncTools', key, id: 'stale' }),
+    /会话已改变/,
+  )
+  await assert.rejects(
+    api({ action: 'settings', key, values: { tools: ['shell'] } }),
+  )
+  await checkGrants(original.id, [])
+  await api({ action: 'settings', key, values: {} })
+  await checkGrants(original.id, original.tools)
   await api({ action: 'bind', key })
+  await api({ action: 'settings', key, values: { tools } })
   const row = await until(async () =>
     (await subject()).history.find((x) => x.summary === 'Fixture response'),
   )
@@ -342,14 +386,11 @@ try {
     ])
   }
   await verify()
-  if (bili && process.env.EXIM_BILI_BV)
-    assert.deepEqual(
-      await fixture('permissions?video=' + encodeURIComponent(process.env.EXIM_BILI_BV)),
-      ['text', 'image', 'image', 'image'],
-    )
   await stop()
   const file = join(home, 'dsh-exim', 'state.json')
   const legacy = JSON.parse(fs.readFileSync(file, 'utf8'))
+  // A pre-upgrade owner may already have saved a different tool list.
+  legacy.subjects[key].overrides.tools = original.tools
   for (const settings of [
     legacy.global,
     legacy.bots['qq:123'],
@@ -376,6 +417,12 @@ try {
   assert.equal((await subject()).history[0].summary, 'edited')
   assert.equal((await api()).retention.maxRecords, 9999)
   await verify()
+  const bound = restored.subjects[0].active
+  await api({ action: 'syncTools', key, id: bound.id })
+  await checkGrants(bound.id, original.tools)
+  await api({ action: 'settings', key, values: { tools } })
+  await checkGrants(bound.id, tools)
+  await verify()
   await inject('/status', 'admin')
   await until(async () =>
     (await fixture('sent')).some((x) => x.includes('机器人状态')),
@@ -387,6 +434,13 @@ try {
   await until(async () => !(await subject()).task)
   assert.equal((await fixture('sent')).length, beforeRevocation)
   await fixture('official?write=1')
+  await api({
+    action: 'settings',
+    key,
+    values: { tools: ['im_read'], summary: false },
+  })
+  await api({ action: 'bind', key, id: original.id })
+  await checkGrants(original.id, ['im_read'])
   await api({ action: 'settings', key, values: { auto: true, summary: false } })
   await api({ action: 'bind', key, id: null })
   assert.equal((await subject()).paused, true)

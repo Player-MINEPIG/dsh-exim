@@ -14,6 +14,7 @@ import { Router } from './router.js'
 import { registerFiles } from './files.js'
 import { registerMedia } from './media.js'
 import { registerWeb } from './web.js'
+import { changesFor } from './grants.js'
 import { host } from './host.js'
 import { availableTools, checkSettings, models } from './catalog.js'
 import { defaults, allowed } from './settings.js'
@@ -176,6 +177,7 @@ export async function apply(
         subjects().map(async (s) => ({
           key: s.key,
           active: s.active,
+          current: io.current(s.active),
           paused: !!s.paused,
           canSend: io.canBind(s.key),
           lastOrdinary: s.lastOrdinary,
@@ -216,14 +218,51 @@ export async function apply(
       save()
       return
     }
-    if (action === 'botSettings') {
-      if (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
+    if (action === 'syncTools') {
+      if (!id || !Object.hasOwn(state.subjects, key))
+        throw Error('请选择当前会话')
+      return router.serial('bindings', async () => {
+        const s = state.subjects[key]
+        const changes = changesFor(state, 'subject', key, s.overrides, id)
+        await io.updateTools(changes, save)
+      })
+    }
+    if (action === 'settings' || action === 'botSettings') {
+      const scope =
+        action === 'botSettings'
+          ? 'bot'
+          : key === undefined
+            ? 'global'
+            : 'subject'
+      if (
+        scope === 'bot' &&
+        (typeof key !== 'string' || !/^(qq|lark):[^|\s]+$/.test(key))
+      )
         throw Error('机器人标识无效')
-      await checkSettings(ctx, state, 'bot', key, values)
-      state.bots ??= {}
-      state.bots[key] = values
-      save()
-      return
+      if (scope === 'subject' && !Object.hasOwn(state.subjects, key))
+        throw Error('主体不存在')
+      await checkSettings(ctx, state, scope, key, values)
+      return router.serial('bindings', async () => {
+        const changes = changesFor(state, scope, key, values)
+        const owner =
+          scope === 'bot'
+            ? (state.bots ??= {})
+            : scope === 'global'
+              ? state
+              : state.subjects[key]
+        const field =
+          scope === 'bot' ? key : scope === 'global' ? 'global' : 'overrides'
+        const prior = owner[field]
+        await io.updateTools(changes, () => {
+          owner[field] = values
+          try {
+            save()
+          } catch (error) {
+            owner[field] = prior
+            throw error
+          }
+        })
+      })
     }
     if (action === 'retention') {
       const { retentionMs, maxRecords } = values
@@ -235,16 +274,10 @@ export async function apply(
         throw Error('请输入正整数')
       state.retention = { retentionMs, maxRecords }
       Object.assign(ctx.im.config, state.retention)
-    } else if (action === 'settings' && key === undefined) {
-      await checkSettings(ctx, state, 'global', key, values)
-      state.global = values
     } else {
       const s = state.subjects[key]
       if (!s || !Object.hasOwn(state.subjects, key)) throw Error('主体不存在')
-      if (action === 'settings') {
-        await checkSettings(ctx, state, 'subject', key, values)
-        s.overrides = values
-      } else if (action === 'resume') {
+      if (action === 'resume') {
         await router.serial(key, () => {
           s.paused = false
           delete s.error
@@ -303,7 +336,9 @@ export async function apply(
                   body.action === 'ruleTemplate'
                 ) {
                   await router.serial('accounts', () => change(body))
-                } else if (['settings', 'botSettings'].includes(body.action))
+                } else if (
+                  ['settings', 'botSettings', 'syncTools'].includes(body.action)
+                )
                   await router.serial('settings', () => change(body))
                 else await change(body)
               } else if (req.method !== 'GET') return send(405, {})
