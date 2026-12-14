@@ -15,7 +15,7 @@ import { registerFiles } from './files.js'
 import { registerMedia } from './media.js'
 import { registerWeb } from './web.js'
 import { host } from './host.js'
-import { checkSettings, models, safeTools } from './catalog.js'
+import { availableTools, checkSettings, models } from './catalog.js'
 import { defaults, allowed } from './settings.js'
 
 export const name = 'dsh-exim'
@@ -171,7 +171,7 @@ export async function apply(
       presets: presets.map((p) => p.id),
       providers: providers.map((p) => p.id),
       options: { presets, providers },
-      safeTools,
+      safeTools: availableTools(ctx),
       subjects: await Promise.all(
         subjects().map(async (s) => ({
           key: s.key,

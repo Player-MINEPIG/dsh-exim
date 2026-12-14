@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { withVideoLinks } from './bili.js'
 import {
   defaults,
   allowed,
@@ -255,7 +256,7 @@ export class Router {
         }
       }
       if (!m.addressed && !m.command) s.lastOrdinary = this.now()
-      if (s.active && !s.unavailable) await this.route(s, m)
+      if (s.active && !s.unavailable) await this.route(s, withVideoLinks(s, m))
       s.seen = m.seq
       this.save()
     })
@@ -460,6 +461,7 @@ export class Router {
         (m) =>
           m && !this.blocked(s, m.sender.id) && this.io.accepts?.(m) !== false,
       )
+      .map((m) => withVideoLinks(s, m))
   }
   async dispatch(s, m, task, topic) {
     const c = this.config(s)
@@ -567,7 +569,7 @@ export class Router {
       if (m)
         await this.dispatch(
           s,
-          { ...m, command: q.command ?? m.command },
+          { ...withVideoLinks(s, m), command: q.command ?? m.command },
           { sender: q.sender, work: q.work },
         )
       else s.error = '排队消息已超过官方保留期限'

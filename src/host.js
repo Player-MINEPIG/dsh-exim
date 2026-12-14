@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 
-import { safeTools } from './catalog.js'
+import { availableTools, safeTools } from './catalog.js'
+import { biliTools } from './bili.js'
 import { admission } from './accounts.js'
 import { isBlocked, routes } from './settings.js'
 export function host(ctx, state) {
@@ -38,6 +39,25 @@ export function host(ctx, state) {
   const writable = (key, sender) =>
     !!admission(ctx, state, im.chat(key), sender)?.writable
   const canBind = (key) => !!admission(ctx, state, im.chat(key))?.canBind
+  // The stdio client discovers tools asynchronously on a cold start. RC1
+  // rejects an unknown grant, so wait without weakening the saved allowlist.
+  function waitForBili(names) {
+    const pending = names.filter((name) => biliTools.includes(name))
+    const ready = () => pending.every((name) => ctx.tools.get(name))
+    if (ready()) return
+    return new Promise((resolve, reject) => {
+      const off = ctx.on('tools/change', () => {
+        if (!ready()) return
+        clearTimeout(timer)
+        off()
+        resolve()
+      })
+      const timer = setTimeout(() => {
+        off()
+        reject(Error('请检查 B 站 MCP 是否启动'))
+      }, 15000)
+    })
+  }
   // Web can resume the session before the IM host gets a chance to run its setup.
   async function restrictRestored(agent) {
     const id = agent.session.id
@@ -53,6 +73,7 @@ export function host(ctx, state) {
     // Web can claim a blank session with the default preset. RC1 validates
     // every allowed name against the mounted preset, including history tools.
     const { agentPreset, restrict } = composition
+    await waitForBili(restrict.allow)
     if (ctx.agentPresets.composedPreset(agent.ctx) !== agentPreset)
       await ctx.agentPresets.select(agent, agentPreset)
     agent.ctx.tools.restrict(restrict)
@@ -93,6 +114,8 @@ export function host(ctx, state) {
   })
   ctx.tools.guard((exec) => {
     const id = exec.agent?.session.id
+    if (biliTools.includes(exec.name) && !subject(id))
+      return 'Outside chat tool permissions'
     if (!id || (!owned(id) && !subject(id))) return
     const s = subject(id)
     if (
@@ -174,6 +197,7 @@ export function host(ctx, state) {
       if (record.bindings.some((binding) => binding.chat !== s.key))
         throw Error('绑定冲突')
       if (!record.bindings.length) await this.attach(s, row)
+      await waitForBili(row.tools)
       await sessions.agent(row.id)
       return s.task && sessions.deliveredTo(record.key, s.task.id) === row.id
     },
@@ -210,9 +234,15 @@ export function host(ctx, state) {
           !(await ctx.llm.isModelInCatalog(provider, model))
         )
           throw Error('请检查预设、提供商和模型')
-        if (c.tools.some((t) => !safeTools.includes(t)))
-          throw Error('群聊工具范围仅支持 ' + safeTools.join(', '))
+        const available = availableTools(ctx)
+        if (c.tools.some((t) => !available.includes(t)))
+          throw Error('当前可用群聊工具为 ' + available.join(', '))
         const tools = c.tools
+        if (tools.includes('mcp__exim_bili__frames')) {
+          const info = await ctx.llm.resolveModelInfo(provider, model)
+          if (!info.inputModalities?.includes('image'))
+            throw Error('B 站看画面需要支持图片输入的会话模型')
+        }
         record = await sessions.ensure({
           key: 'exim:' + randomUUID(),
           owner: 'dsh-exim',

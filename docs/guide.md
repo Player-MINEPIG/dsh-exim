@@ -12,7 +12,15 @@ Search uses the official Web service. Page reads allow anonymous public IPv4 req
 
 With Magpie 0.9.1, open Settings → Magpie Gateway → Web Search, test the gateway, then enable the switch that routes DSH searches to Magpie. Wait for the enabled status. The test checks connectivity only. The switch changes the provider for the entire instance. Each chat still needs its own search grant.
 
-Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat. Web video evaluation is deferred.
+Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat.
+
+## Shared Bilibili videos
+
+From the plugin directory, run `sh src/bili/setup.sh "${DSH_HOME:-$HOME/.dsh}/dsh-exim/bili"`. The installer needs curl, Python 3.12 and either uv or venv with pip. It downloads and verifies the [pinned bili-scroll MCP](https://github.com/c1overzz/dsh-bili-scroll/tree/9af983215cfe82117dff870b0d38021e53d18975/vendor/bilibili-mcp). Append the contents of `src/bili/cordis.patch.yml` once to the same patch file in the Web profile. Reload and refresh the tool list.
+
+In the target chat, select an image-capable model, enable B 站看画面, save, then create and bind a new session. Send a BV ID, a bilibili.com/video link or a b23.tv short link. The plugin also extracts supported links from structured QQ and Feishu shares. Only a tool call contacts Bilibili. The first part’s storyboard supplies three previews by default and at most six per call. Requested timestamps use the closest available previews. Coverage can be partial and there is no audio. DSH stores images as attachments and sends them to the session model.
+
+Grant B 站读字幕 separately. To enable it, provide a service-account-only `bili_credential.json` in the installation directory using the bili-scroll format. Frame requests in this MCP process also use any configured credentials. Subtitles may be absent or auto-generated and are truncated at 12,000 characters. Keep previews anonymous if login is unnecessary. Before removing the MCP, rebind authorized chats to sessions without these tools.
 
 ## Upgrading to DSH 0.3.0-rc.1
 

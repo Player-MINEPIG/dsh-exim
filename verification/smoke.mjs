@@ -43,7 +43,13 @@ pkg.dsh.profile.bundles.push('@deepseek-ai/dsh-im-bundle', 'dsh-exim')
 pkg.dependencies['dsh-exim'] = 'file:' + root
 fs.writeFileSync(manifest, JSON.stringify(pkg))
 const patchFile = join(profile, 'cordis.patch.yml')
+const bili = process.env.EXIM_BILI_DIR
+if (bili) {
+  fs.mkdirSync(join(home, 'dsh-exim'))
+  fs.symlinkSync(resolve(bili), join(home, 'dsh-exim/bili'))
+}
 const fixturePatch = `
+${bili ? fs.readFileSync(join(root, 'src/bili/cordis.patch.yml'), 'utf8') : ''}
 - id: im-connector-qq
   disabled: true
 - id: im
@@ -236,6 +242,10 @@ try {
   assert.ok(form.options.providers.some((p) => p.id === 'fixture'))
   assert.ok(form.options.presets.some((p) => p.id === 'exim-chat'))
   assert.ok(form.safeTools.includes('im_history'))
+  assert.deepEqual(
+    form.safeTools.filter((name) => name.startsWith('mcp__')),
+    bili ? ['mcp__exim_bili__frames', 'mcp__exim_bili__subtitle'] : [],
+  )
   await assert.rejects(
     api({
       action: 'settings',
@@ -332,6 +342,11 @@ try {
     ])
   }
   await verify()
+  if (bili && process.env.EXIM_BILI_BV)
+    assert.deepEqual(
+      await fixture('permissions?video=' + encodeURIComponent(process.env.EXIM_BILI_BV)),
+      ['text', 'image', 'image', 'image'],
+    )
   await stop()
   const file = join(home, 'dsh-exim', 'state.json')
   const legacy = JSON.parse(fs.readFileSync(file, 'utf8'))
