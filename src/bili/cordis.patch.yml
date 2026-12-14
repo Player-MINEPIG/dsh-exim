@@ -1,0 +1,11 @@
+- insert:
+    - id: exim-bili
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        transport: stdio
+        serverName: exim_bili
+        command: !!js dshHomePath('dsh-exim/bili/venv/bin/python')
+        args:
+          - !!js dshHomePath('dsh-exim/bili/server.py')
+        toolLoading: eager
+        toolCallTimeoutMs: 35000

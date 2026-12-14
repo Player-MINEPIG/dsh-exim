@@ -98,6 +98,8 @@ export const toolNames = {
   im_read_image: ['看图', '读取本聊天消息中的图片'],
   exim_web_search: ['联网搜索', '向已配置的搜索服务发送检索词'],
   exim_web_read: ['阅读网页', '匿名读取公开网页正文'],
+  mcp__exim_bili__frames: ['B 站看画面', '读取第一分 P 的故事板预览图，无音轨'],
+  mcp__exim_bili__subtitle: ['B 站读字幕', '读取第一分 P 的字幕，需另配 B 站登录凭据'],
   exim_file_list: ['列出文件', '查看本聊天保存的文件名'],
   exim_file_read: ['读取笔记', '读取本聊天的文本文件'],
   exim_file_write: ['保存笔记', '创建或覆盖本聊天的文本文件'],

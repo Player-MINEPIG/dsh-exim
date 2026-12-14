@@ -1,4 +1,5 @@
 import { defaults, botOf, routes, validate } from './settings.js'
+import { biliTools } from './bili.js'
 
 export const safeTools = [
   'im_history',
@@ -7,6 +8,7 @@ export const safeTools = [
   'im_read_image',
   'exim_web_search',
   'exim_web_read',
+  ...biliTools,
   'exim_file_list',
   'exim_file_read',
   'exim_file_write',
@@ -16,6 +18,10 @@ export const safeTools = [
   'session_event_read',
   'session_event_search',
 ]
+
+export function availableTools(ctx) {
+  return safeTools.filter((name) => !biliTools.includes(name) || ctx.tools?.get(name))
+}
 
 export async function models(llm, provider) {
   if (!llm.listProviders().some((p) => p.id === provider))
@@ -60,9 +66,10 @@ export async function checkSettings(ctx, state, scope, key, values) {
     )
   )
     throw Error('Agent 预设不可用')
+  const available = availableTools(ctx)
   if (
     values.tools?.some(
-      (t) => !safeTools.includes(t) && !current.tools?.includes(t),
+      (t) => !available.includes(t) && !current.tools?.includes(t),
     )
   )
     throw Error('工具不在群聊允许范围内')

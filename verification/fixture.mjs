@@ -44,7 +44,10 @@ export async function apply(ctx) {
     ['fixture'],
     new (class extends LlmAdapter {
       async listModels() {
-        return [{ id: 'test', provider: 'fixture', name: 'test' }]
+        return [this.resolveModel()]
+      }
+      resolveModel() {
+        return { id: 'test', provider: 'fixture', name: 'test', inputModalities: ['text', 'image'] }
       }
       async *stream(options) {
         if (JSON.stringify(options.messages).includes('slow request'))
@@ -82,13 +85,28 @@ export async function apply(ctx) {
       }
     })(),
   )
-  async function permissions() {
+  async function permissions(video) {
     const records = ctx.im.sessions.list({ owner: 'dsh-exim' })
     const current = records.find((x) => x.bindings.length)
     const previous = records.find((x) => !x.bindings.length)
     const agent = ctx.agents.get(current.sessionId)
     if (!agent) return null
     const names = ctx.tools.getAll(agent).map((x) => x.name)
+    if (video) {
+      const { results: [{ result }] } = await ctx.tools.execute({
+        agent,
+        signal: AbortSignal.timeout(40000),
+        calls: [{
+          type: 'tool-call',
+          id: crypto.randomUUID(),
+          name: 'mcp__exim_bili__frames',
+          arguments: JSON.stringify({ video, num: 3 }),
+        }],
+      })
+      return result.content.map((block) =>
+        block.text?.startsWith('[image unavailable:') ? block.text : block.type,
+      )
+    }
     const allowed = []
     for (const [name, args] of [
       ['exim_history', {}],
@@ -166,7 +184,7 @@ export async function apply(ctx) {
           }
         }
         if (url.pathname === '/permissions')
-          return res.end(JSON.stringify(await permissions()))
+          return res.end(JSON.stringify(await permissions(url.searchParams.get('video'))))
         if (url.pathname === '/references')
           return res.end(JSON.stringify(references))
         if (url.pathname === '/sent') return res.end(JSON.stringify(sent))

@@ -12,7 +12,7 @@ The personal assistant has two later stages. First, it gets a persistent persona
 
 The group preset denies capabilities by default and retains verified chat tools. Evaluate official tools per scenario, enable them when they enforce the required boundaries, and fill gaps with plugin tools. Check intended use, denial, revocation and restoration for each capability, then test combinations. General code execution defaults to off.
 
-This phase covers web search, reading ordinary pages, image understanding and generation, and sharing files and images in the group. Web video evaluation is deferred. A third-party video plugin remains an open option. Use the character selected for the session in Tavern. Character content cannot grant permissions.
+This phase covers web search, reading ordinary pages, image understanding and generation, and sharing files and images in the group. Use the embedded bili-scroll MCP for shared Bilibili videos. Storyboards and subtitles require separate per-session grants, both off by default. Access a specified video only on a model call. Leave feed browsing, account interactions and posting disabled. Full audiovisual input and the default model remain undecided. Use the character selected for the session in Tavern. Character content cannot grant permissions.
 
 ## Chats and sessions
 
