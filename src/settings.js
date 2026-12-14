@@ -51,13 +51,10 @@ export const defaults = {
   end: '23:00',
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 }
-export const creation = [
-  'provider',
-  'model',
-  'workspace',
-  'agentPreset',
-  'tools',
-]
+export const creation = ['provider', 'model', 'workspace', 'agentPreset']
+export function sameTools(a, b) {
+  return a.length === b.length && a.every((name) => b.includes(name))
+}
 export const choices = {
   method: ['model', 'random'],
   topicMode: ['free', 'prefer', 'only'],
@@ -65,6 +62,11 @@ export const choices = {
 export function validate(values) {
   if (!values || Array.isArray(values) || typeof values !== 'object')
     throw Error('Invalid settings')
+  if (
+    Array.isArray(values.tools) &&
+    new Set(values.tools).size !== values.tools.length
+  )
+    throw Error('请勿重复授权同一个工具')
   for (const [key, value] of Object.entries(values)) {
     const base = defaults[key]
     if (

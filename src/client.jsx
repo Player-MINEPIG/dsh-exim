@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
 import { Accounts, DefaultRule } from './accounts.jsx'
 import { Duration, durations, Hours, toolNames } from './controls.jsx'
-import { creation, choices, botOf } from './settings.js'
+import { creation, choices, botOf, sameTools } from './settings.js'
 
 export const inject = ['slots', 'uiWorkspace', 'layout']
 export function apply(ctx) {
@@ -90,7 +90,7 @@ const labels = {
 const hints = {
   auto: '未绑定的聊天收到消息时创建会话。已暂停的聊天需手动恢复。',
   tools:
-    '按能力授权，新建会话时生效。发送附件可以将本聊天保存的文件发到群里。搜索与生图会向配置的服务发送请求。',
+    '保存后更新当前会话及继承此设置的聊天。下一次模型请求使用新工具，撤权后拒绝新的调用。已开始的操作可能继续执行。',
   limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
   extendReceiveSeconds:
     '从最新消息到达时算起。原截止时间更晚时保留原时间，多条消息不累加。',
@@ -511,6 +511,27 @@ function Settings({ data, s, bot, run, retention = false }) {
             <>
               <div className="ex-grid">
                 <div className="ex-wide ex-auto">{field('auto')}</div>
+                {field('tools')}
+                {!draft &&
+                  s?.active?.writable &&
+                  !sameTools(effective.tools, s.active.tools) && (
+                    <div className="ex-wide">
+                      <p>
+                        已保存的工具权限与当前会话不同。同步会保留原会话、模型和聊天记录。
+                      </p>
+                      <button
+                        onClick={() =>
+                          run({
+                            action: 'syncTools',
+                            key: s.key,
+                            id: s.active.id,
+                          })
+                        }
+                      >
+                        同步工具权限到当前会话
+                      </button>
+                    </div>
+                  )}
                 <p className="ex-heading">
                   新建会话时使用 · 已绑定会话保留创建时的配置
                 </p>
@@ -978,7 +999,8 @@ function Panel({ open, openBots }) {
                           <small>
                             {s.active
                               ? [
-                                  s.active.composition.model,
+                                  s.current?.model ??
+                                    s.active.composition.model,
                                   s.active.writable && s.canSend
                                     ? '可发送消息'
                                     : '禁止发送',
@@ -1043,12 +1065,22 @@ function Panel({ open, openBots }) {
                               '会话 ID': s.active.id,
                               绑定时的工作区路径: s.active.composition.cwd,
                               'Agent 预设': s.active.composition.agentPreset,
-                              模型提供商: s.active.composition.provider,
-                              会话模型: s.active.composition.model,
+                              模型提供商:
+                                s.current?.provider ??
+                                s.active.composition.provider,
+                              会话模型:
+                                s.current?.model ?? s.active.composition.model,
                               授权工具:
                                 s.active.tools
                                   .map((t) => toolNames[t]?.[0] ?? t)
                                   .join(' · ') || '未授权工具',
+                              ...(s.current &&
+                                !sameTools(s.active.tools, s.current.tools) && {
+                                  实际可用工具:
+                                    s.current.tools
+                                      .map((t) => toolNames[t]?.[0] ?? t)
+                                      .join(' · ') || '无',
+                                }),
                             }).map(([label, value]) => (
                               <div key={label}>
                                 <dt>{label}</dt>
