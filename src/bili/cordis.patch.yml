@@ -8,4 +8,4 @@
         args:
           - !!js dshHomePath('dsh-exim/bili/server.py')
         toolLoading: eager
-        toolCallTimeoutMs: 35000
+        toolCallTimeoutMs: 40000

@@ -92,6 +92,13 @@ export async function apply(ctx) {
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
         } else if (
+          input.includes('视频卡片测试') &&
+          input.includes('video=https://bili2233.cn/T123abc') &&
+          input.includes('mcp__exim_bili__search') &&
+          input.includes('无链接测试标题')
+        ) {
+          text = '已识别两种分享'
+        } else if (
           JSON.stringify(options.messages.at(-1)).includes('背景暗号青竹')
         ) {
           const batch = JSON.parse(
@@ -296,6 +303,7 @@ export async function apply(ctx) {
               },
               author: { member_openid: url.searchParams.get('sender') },
               content: url.searchParams.get('text'),
+              ark_data: JSON.parse(url.searchParams.get('ark') ?? 'null'),
             },
           }
           for (const session of await bot.decodeDispatch(frame))
