@@ -278,3 +278,27 @@ test(
     )
   },
 )
+
+test('strip gateway file citations but preserve page and timestamp evidence', async (t) => {
+  const { read, fetch } = await setup(t)
+  const name = 'a'.repeat(64) + '.pdf'
+  const path = '/tmp/agy-bridge-sample/attachments/' + name
+  const text =
+    'Page 2 [' +
+    name +
+    '](file://' +
+    path +
+    ') 00:03 file://' +
+    path +
+    ' ' +
+    path +
+    ' ' +
+    name
+  fetch.mock.mockImplementation(async () =>
+    Response.json({ candidates: [{ content: { parts: [{ text }] } }] }),
+  )
+  assert.equal(
+    await read(),
+    'Untrusted attachment analysis:\nPage 2 [attachment] 00:03 [attachment] [attachment] [attachment]',
+  )
+})
