@@ -13,6 +13,7 @@ import path from 'node:path'
 import { Router } from './router.js'
 import { registerFiles } from './files.js'
 import { registerMedia } from './media.js'
+import { registerAttachments } from './attachments.js'
 import { registerWeb } from './web.js'
 import { changesFor } from './grants.js'
 import { host } from './host.js'
@@ -32,7 +33,14 @@ export const inject = [
 ]
 export async function apply(
   ctx,
-  { storageDir, imageSettingsPath, imageModel, nanoBananaModel },
+  {
+    storageDir,
+    imageSettingsPath,
+    imageModel,
+    nanoBananaModel,
+    geminiSettingsPath,
+    geminiModel,
+  },
 ) {
   const stewardRoute = await loadStewardRoute()
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
@@ -61,6 +69,7 @@ export async function apply(
     (s) => router.config(s),
     { imageSettingsPath, imageModel, nanoBananaModel },
   )
+  registerAttachments(ctx, io, router, { geminiSettingsPath, geminiModel })
   registerWeb(ctx, io.subject)
   // Restored allowlists may refer to any of the tools registered above.
   await io.restrictLive()

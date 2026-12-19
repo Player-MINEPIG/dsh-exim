@@ -37,6 +37,7 @@ export async function apply(ctx) {
     }),
   )
   const sent = []
+  const wav = Buffer.from('RIFF0000WAVEfmt fixture').toString('base64')
   // Workspace integrations can register directly on an Agent. These tools
   // must stay out of both chat declarations and dispatch, even after restore.
   ctx.on('agent/created', ({ agent }) => {
@@ -91,6 +92,32 @@ export async function apply(ctx) {
           text = JSON.stringify({ join: true, seq: rows.at(-1).seq })
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
+        } else if (input.includes('QQ 语音转写测试')) {
+          const id = input.match(/\[audio (#\d+\.\d+)\]/)?.[1]
+          const last = JSON.stringify(options.messages.at(-1))
+          if (id && last.includes('QQ 语音转写测试')) {
+            const call = {
+              type: 'tool-call',
+              id: crypto.randomUUID(),
+              name: 'exim_read_audio',
+              arguments: JSON.stringify({ id }),
+            }
+            yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+            yield {
+              type: 'tool-call-delta',
+              index: 0,
+              id: call.id,
+              name: call.name,
+              argumentsDelta: call.arguments,
+            }
+            yield { type: 'block-end', index: 0, block: call }
+            yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          text = last.includes('wav-probe-ok')
+            ? '已读到 WAV 语音'
+            : 'probe failed ' + last.slice(0, 400)
         } else if (
           input.includes('视频卡片测试') &&
           input.includes('video=https://bili2233.cn/T123abc') &&
@@ -188,6 +215,29 @@ export async function apply(ctx) {
       res.setHeader('Content-Type', 'application/json')
       try {
         const url = new URL(req.url, 'http://localhost')
+        if (
+          url.pathname ===
+          '/v1beta/models/agy-cli/gemini-fixture:generateContent'
+        ) {
+          let body = ''
+          for await (const chunk of req) body += chunk
+          const { inlineData } = JSON.parse(body).contents[0].parts[0]
+          const ok =
+            req.headers.authorization === 'Bearer fixture-reader' &&
+            inlineData.mimeType === 'audio/wav' &&
+            inlineData.data === wav
+          return res.end(
+            JSON.stringify({
+              candidates: [
+                {
+                  content: {
+                    parts: [{ text: ok ? 'wav-probe-ok' : 'bad voice data' }],
+                  },
+                },
+              ],
+            }),
+          )
+        }
         if (url.pathname === '/grants') {
           const current = ctx.im.sessions
             .list({ owner: 'dsh-exim' })
@@ -303,6 +353,16 @@ export async function apply(ctx) {
               },
               author: { member_openid: url.searchParams.get('sender') },
               content: url.searchParams.get('text'),
+              attachments: url.searchParams.has('voice')
+                ? [
+                    {
+                      content_type: 'voice',
+                      filename: 'note.silk',
+                      url: 'data:audio/silk;base64,IyFTSUxL',
+                      voice_wav_url: 'data:audio/wav;base64,' + wav,
+                    },
+                  ]
+                : [],
               ark_data: JSON.parse(url.searchParams.get('ark') ?? 'null'),
             },
           }

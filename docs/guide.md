@@ -20,6 +20,21 @@ With Magpie 0.9.1, open Settings → Magpie Gateway → Web Search, test the gat
 
 Files persist across bindings under files in plugin storage, separated by chat. Notes accept flat md, txt, csv and json names with up to 64 KiB of text and replace existing names. Each chat holds up to 256 files and 256 MiB. The send grant can share saved files and images back to that chat.
 
+## Reading group video, audio and PDF attachments
+
+Enable 读取视频, 读取音频 and 读取 PDF separately in the target chat’s tool permissions. Saving updates the active binding. Send a file, then quote the original message and mention the bot to summarize a PDF, transcribe a voice message or describe video and dialogue with timestamps. Identify the intended file when there are several. The official IM service must have received the attachment and still be able to download it.
+
+Keep `storageDir` and other existing fields under the Web profile’s `dsh-exim` configuration. Add these two fields for a configured Magpie gateway and use a Gemini model available on that gateway.
+
+```yaml
+    geminiSettingsPath: !!js dshHomePath('storages', 'magpie-connect', 'settings.json')
+    geminiModel: agy-cli/gemini-4-neon
+```
+
+`exim_read_video`, `exim_read_audio` and `exim_read_pdf` each accept one media ID such as `#12.2` or `12` for the first item. Official IM saves the downloaded file in the DSH attachment store. The tool sends the original and the question to Gemini’s `generateContent` endpoint through the gateway and returns up to 12,000 characters. Enable IM downloads with local and internal media sources disabled. The file limit is the lower of the IM limit and 10 MiB. Proactive replies, new topics and unattended discussion batches cannot invoke the tools.
+
+Prefer MP4, WAV, MP3 or PDF. The official QQ adapter prefers the WAV rendition of voice messages. If only SILK or AMR is available, resend as WAV or MP3. If the platform offers no downloadable attachment, try sending the original as a file.
+
 ## Shared Bilibili videos
 
 From the plugin directory, run `sh src/bili/setup.sh "${DSH_HOME:-$HOME/.dsh}/dsh-exim/bili"`. The installer needs curl, Python 3.12 and either uv or venv with pip. It downloads and verifies the [pinned bili-scroll MCP](https://github.com/c1overzz/dsh-bili-scroll/tree/9af983215cfe82117dff870b0d38021e53d18975/vendor/bilibili-mcp). Append the contents of `src/bili/cordis.patch.yml` once to the same patch file in the Web profile. Reload and refresh the tool list.

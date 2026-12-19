@@ -96,6 +96,12 @@ export function Hours({ start, end, set }) {
 
 export const toolNames = {
   im_read_image: ['看图', '读取本聊天消息中的图片'],
+  exim_read_video: ['读取视频', '按请求将本聊天的视频和音轨交给 Gemini 分析'],
+  exim_read_audio: [
+    '读取音频',
+    '按请求将本聊天的音频或 QQ 语音交给 Gemini 分析',
+  ],
+  exim_read_pdf: ['读取 PDF', '按请求将本聊天的 PDF 原件交给 Gemini 分析'],
   exim_web_search: ['联网搜索', '向已配置的搜索服务发送检索词'],
   exim_web_read: ['阅读网页', '匿名读取公开网页正文'],
   mcp__exim_bili__frames: ['B 站看画面', '读取第一分 P 的故事板预览图，无音轨'],

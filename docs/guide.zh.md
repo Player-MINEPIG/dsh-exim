@@ -20,6 +20,21 @@
 
 文件按聊天保存在插件存储目录的 files 下，换绑可继续使用。笔记支持单层 md、txt、csv、json，最多 64 KiB，同名覆盖。每群最多 256 个文件、256 MiB。发送权限允许将本群保存的文件或图片发回本群。
 
+## 读取群内视频、音频和 PDF
+
+在目标群的工具权限中分别开启「读取视频」「读取音频」「读取 PDF」，保存后当前绑定即可使用。群友可以先发附件，再引用原消息并 @机器人，请它总结 PDF、转写语音或按时间说明视频里的画面和对话。群里有多个文件时请指明要读哪一个。只有被官方 IM 接收并且仍可下载的附件才能读取。
+
+在 Web profile 的 `dsh-exim` 配置中保留原有 `storageDir` 等字段，追加以下两项。示例使用已配置的 Magpie 网关，型号应与实际可用的 Gemini 模型一致。
+
+```yaml
+    geminiSettingsPath: !!js dshHomePath('storages', 'magpie-connect', 'settings.json')
+    geminiModel: agy-cli/gemini-4-neon
+```
+
+`exim_read_video`、`exim_read_audio`、`exim_read_pdf` 每次读取一个媒体编号（如 `#12.2`，`12` 代表第一项）。官方 IM 将下载的文件存入 DSH 附件库。工具把原件和问题交给网关的 Gemini `generateContent` 接口，最多返回 12000 字符的分析。关闭本地和内网媒体源，保持 IM 下载开启。单文件上限取官方 IM 限制与 10 MiB 的较小值。主动接话、开题和无人发起的背景讨论不能调用。
+
+优先使用 MP4、WAV、MP3 或 PDF。QQ 语音通过官方适配器优先读取 WAV。仅有 SILK 或 AMR 时请改发 WAV 或 MP3。若平台没有提供可下载的附件，可尝试重新以文件发送。
+
 ## B 站视频分享
 
 在插件目录执行 `sh src/bili/setup.sh "${DSH_HOME:-$HOME/.dsh}/dsh-exim/bili"`。安装脚本需要 curl、Python 3.12 和 uv 或 venv 与 pip。它会下载并校验[固定版本的 bili-scroll MCP](https://github.com/c1overzz/dsh-bili-scroll/tree/9af983215cfe82117dff870b0d38021e53d18975/vendor/bilibili-mcp)。将 `src/bili/cordis.patch.yml` 的内容追加一次到 Web profile 的同名补丁，重载后刷新工具列表。

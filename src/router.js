@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { withVideoLinks } from './bili.js'
+import { attachmentTools, mediaLabels } from './attachments.js'
 import {
   defaults,
   allowed,
@@ -256,7 +257,7 @@ export class Router {
         }
       }
       if (!m.addressed && !m.command) s.lastOrdinary = this.now()
-      if (s.active && !s.unavailable) await this.route(s, withVideoLinks(s, m))
+      if (s.active && !s.unavailable) await this.route(s, this.present(s, m))
       s.seen = m.seq
       this.save()
     })
@@ -454,6 +455,24 @@ export class Router {
         this.check(s, this.now() - s.lastCheck >= c.activeSeconds * 1000)
     }
   }
+  present(s, message) {
+    const m = withVideoLinks(s, message)
+    const tools = s.active?.tools
+    if (!tools?.some((name) => attachmentTools.includes(name))) return m
+    const labels = mediaLabels(m, tools)
+    const quote = m.quote?.key && this.io.get(m.quote.key)
+    if (
+      quote &&
+      quote.chat.key === s.key &&
+      !quote.sender.self &&
+      !this.blocked(s, quote.sender.id) &&
+      this.io.accepts(quote)
+    ) {
+      labels.push(...mediaLabels(quote, tools).map((label) => '引用' + label))
+    }
+    if (!labels.length) return m
+    return { ...m, text: [m.text, ...labels].join('\n') }
+  }
   messages(s, keys = s.pending) {
     return keys
       .map((key) => this.io.get(key))
@@ -461,7 +480,7 @@ export class Router {
         (m) =>
           m && !this.blocked(s, m.sender.id) && this.io.accepts?.(m) !== false,
       )
-      .map((m) => withVideoLinks(s, m))
+      .map((m) => this.present(s, m))
   }
   async dispatch(s, m, task, topic) {
     const c = this.config(s)
@@ -569,7 +588,7 @@ export class Router {
       if (m)
         await this.dispatch(
           s,
-          { ...withVideoLinks(s, m), command: q.command ?? m.command },
+          { ...this.present(s, m), command: q.command ?? m.command },
           { sender: q.sender, work: q.work },
         )
       else s.error = '排队消息已超过官方保留期限'

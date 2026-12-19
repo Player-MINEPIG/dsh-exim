@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { open } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { gatewayJson, gatewaySettings } from './gateway.js'
 import { allowed } from './settings.js'
 
 const maxImage = 10 * 1024 * 1024
@@ -15,49 +13,8 @@ function imageFormat(data) {
   if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'webp'
 }
 
-// Only the host supplies the gateway and credentials. Never pass gateway
-// diagnostics, local paths or remote download URLs to the chat.
-async function endpoint(path) {
-  try {
-    if (!isAbsolute(path)) throw Error()
-    const file = await open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    )
-    try {
-      const stat = await file.stat()
-      if (!stat.isFile() || stat.size > 65536) throw Error()
-      const { baseUrl, apiKey } = JSON.parse(await file.readFile('utf8'))
-      const url = new URL(baseUrl)
-      if (
-        !['https:', 'http:'].includes(url.protocol) ||
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash ||
-        typeof apiKey !== 'string' ||
-        !apiKey.trim()
-      )
-        throw Error()
-      url.pathname = url.pathname.replace(/\/+$/, '') + '/images/generations'
-      return { url, apiKey }
-    } finally {
-      await file.close()
-    }
-  } catch {
-    throw Error('Image generation is not configured')
-  }
-}
-
 async function decodeImage(response) {
-  const chunks = []
-  let size = 0
-  for await (const chunk of response.body) {
-    size += chunk.length
-    if (size > 15 * 1024 * 1024) throw Error()
-    chunks.push(chunk)
-  }
-  const { data } = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  const { data } = await gatewayJson(response, 15 * 1024 * 1024)
   const encoded = data?.[0]?.b64_json
   if (!Array.isArray(data) || data.length !== 1 || typeof encoded !== 'string')
     throw Error()
@@ -206,7 +163,12 @@ export function registerMedia(
         model = defaultImageModel(route?.model)
       }
       if (!models.has(model)) throw Error('Unsupported image model')
-      const gateway = await endpoint(options.imageSettingsPath)
+      const gateway = await gatewaySettings(
+        options.imageSettingsPath,
+        'Image generation',
+      )
+      gateway.url.pathname =
+        gateway.url.pathname.replace(/\/+$/, '') + '/images/generations'
       check()
       const { bytes, format } = await generate(
         gateway,
