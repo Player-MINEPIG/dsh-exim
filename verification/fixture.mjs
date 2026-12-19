@@ -38,6 +38,7 @@ export async function apply(ctx) {
   )
   const sent = []
   const wav = Buffer.from('RIFF0000WAVEfmt fixture').toString('base64')
+  const mp4 = Buffer.from('0000ftypisom fixture').toString('base64')
   // Workspace integrations can register directly on an Agent. These tools
   // must stay out of both chat declarations and dispatch, even after restore.
   ctx.on('agent/created', ({ agent }) => {
@@ -93,13 +94,18 @@ export async function apply(ctx) {
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
         } else if (input.includes('QQ 语音转写测试')) {
-          const id = input.match(/\[audio (#\d+\.\d+)\]/)?.[1]
           const last = JSON.stringify(options.messages.at(-1))
-          if (id && last.includes('QQ 语音转写测试')) {
+          const followup =
+            last.includes('Continue participating naturally') &&
+            last.includes('测')
+          const id = input.match(
+            followup ? /\[video (#\d+\.\d+)\]/ : /\[audio (#\d+\.\d+)\]/,
+          )?.[1]
+          if (id && (followup || last.includes('QQ 语音转写测试'))) {
             const call = {
               type: 'tool-call',
               id: crypto.randomUUID(),
-              name: 'exim_read_audio',
+              name: followup ? 'exim_read_video' : 'exim_read_audio',
               arguments: JSON.stringify({ id }),
             }
             yield { type: 'block-start', index: 0, blockType: 'tool-call' }
@@ -116,8 +122,10 @@ export async function apply(ctx) {
             return
           }
           text = last.includes('wav-probe-ok')
-            ? '已读到 WAV 语音'
-            : 'probe failed ' + last.slice(0, 400)
+            ? '已读到 WAV 语音，要测试之前的视频吗？'
+            : last.includes('video-probe-ok')
+              ? '已读到 MP4 视频'
+              : 'probe failed ' + last.slice(0, 400)
         } else if (
           input.includes('视频卡片测试') &&
           input.includes('video=https://bili2233.cn/T123abc') &&
@@ -222,16 +230,19 @@ export async function apply(ctx) {
           let body = ''
           for await (const chunk of req) body += chunk
           const { inlineData } = JSON.parse(body).contents[0].parts[0]
-          const ok =
-            req.headers.authorization === 'Bearer fixture-reader' &&
-            inlineData.mimeType === 'audio/wav' &&
-            inlineData.data === wav
+          let text = 'bad media request'
+          if (req.headers.authorization === 'Bearer fixture-reader') {
+            if (inlineData.mimeType === 'audio/wav' && inlineData.data === wav)
+              text = 'wav-probe-ok'
+            if (inlineData.mimeType === 'video/mp4' && inlineData.data === mp4)
+              text = 'video-probe-ok'
+          }
           return res.end(
             JSON.stringify({
               candidates: [
                 {
                   content: {
-                    parts: [{ text: ok ? 'wav-probe-ok' : 'bad voice data' }],
+                    parts: [{ text }],
                   },
                 },
               ],
@@ -366,6 +377,14 @@ export async function apply(ctx) {
               ark_data: JSON.parse(url.searchParams.get('ark') ?? 'null'),
             },
           }
+          if (url.searchParams.has('clip'))
+            frame.d.attachments = [
+              {
+                content_type: 'video/mp4',
+                filename: 'clip.mp4',
+                url: 'data:video/mp4;base64,' + mp4,
+              },
+            ]
           for (const session of await bot.decodeDispatch(frame))
             await bot.receive(session)
         } else if (url.pathname === '/users/@me') {

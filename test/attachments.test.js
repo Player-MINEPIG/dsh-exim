@@ -129,6 +129,48 @@ test('the native Gemini request contains just the selected bytes and the questio
   }
 })
 
+test('the original caller can confirm a video read after a voice reply without another mention', async (t) => {
+  const { chat, router, io, read, item, downloads, requests } = await setup(t)
+  let delivery
+  io.deliver = async (_, d) => {
+    delivery = d
+  }
+  io.get = (key) => ({ key, seq: 13, text: '测', sender: { id: 'caller' } })
+  chat.receiving = ['follow']
+  router.wake(chat, defaults, 'caller', false)
+  await router.continueDiscussion(chat, defaults)
+  assert.equal(chat.task.sender, undefined)
+  assert.match(delivery.content, /confirm your specific offer/)
+  item.data = Buffer.from('0000ftypisom')
+  assert.match(await read({ id: '#12.1' }, 'video'), /answer/)
+  assert.deepEqual(downloads, [[chat.key, '#12.1']])
+  chat.overrides.blocked = ['caller']
+  await assert.rejects(read({ id: '#12.1' }, 'video'), /permission/)
+  assert.equal(requests.length, 1)
+})
+
+test('mixed, other-member and proactive discussion batches never inherit attachment access', async (t) => {
+  const { chat, router, io, read, downloads } = await setup(t)
+  io.deliver = async () => {}
+  io.get = (key) => ({
+    key,
+    seq: key === 'caller' ? 13 : 14,
+    text: '测',
+    sender: { id: key },
+  })
+  for (const [senders, auto] of [
+    [['other'], false],
+    [['other', 'caller'], false],
+    [['caller'], true],
+  ]) {
+    chat.receiving = senders
+    router.wake(chat, defaults, 'caller', auto)
+    await router.continueDiscussion(chat, { ...defaults, limit: 1 })
+    await assert.rejects(read(), /mention the bot/)
+  }
+  assert.equal(downloads.length, 0)
+})
+
 test('reject alternate locations, blocked senders, unattended tasks and broad media sources', async (t) => {
   const { read, ctx, chat, owner, downloads, requests, io } = await setup(t)
   for (const args of [
@@ -141,7 +183,7 @@ test('reject alternate locations, blocked senders, unattended tasks and broad me
   ])
     await assert.rejects(read(args), /Invalid/)
   chat.task.auto = true
-  await assert.rejects(read(), /permission/)
+  await assert.rejects(read(), /mention the bot/)
   chat.task.auto = false
   for (const key of ['file', 'internal']) {
     ctx.im.config.media.source[key] = true
@@ -152,13 +194,13 @@ test('reject alternate locations, blocked senders, unattended tasks and broad me
   await assert.rejects(read(), /permission/)
   assert.equal(downloads.length, 0)
   chat.overrides.blocked = ['author']
-  await assert.rejects(read(), /denied/)
+  await assert.rejects(read(), /inaccessible/)
   chat.overrides.blocked = []
   owner.chat.key = 'qq:1|group:b'
-  await assert.rejects(read(), /denied/)
+  await assert.rejects(read(), /inaccessible/)
   owner.chat.key = chat.key
   io.accepts = () => false
-  await assert.rejects(read(), /denied/)
+  await assert.rejects(read(), /inaccessible/)
   assert.equal(requests.length, 0)
 })
 
