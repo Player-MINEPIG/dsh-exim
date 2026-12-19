@@ -4,6 +4,8 @@ export const defaults = {
   provider: '',
   model: '',
   auto: false,
+  attachmentCacheHours: 24,
+  attachmentCacheMiB: 256,
   tools: [
     'im_history',
     'im_read',
@@ -86,6 +88,7 @@ export function validate(values) {
           value >=
             ([
               'limit',
+              'attachmentCacheHours',
               'receiveSeconds',
               'cooldownSeconds',
               'summaryMin',

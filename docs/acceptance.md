@@ -8,6 +8,8 @@ Synthetic files with no chat content verified the trial gateway’s native Gemin
 
 The trial group confirmed that a mobile QQ voice message was readable. The same caller then confirmed an offer to read an earlier video during the reception window. Missing caller attribution rejected the read before download. An independent check later found the original video link had expired. The isolated regression replayed another member’s video, the caller’s voice and mention, and their short confirmation without another mention. The official IM service retrieved the earlier video and the loopback gateway received its bytes.
 
+A simulated QQ download verified that a prefetched original remained readable after link expiry. The isolated DSH test checked that video and voice were on disk before a mention and removed after revocation. Additional tests covered chat isolation, missing messages, quota eviction, expiry and reopening. Live prefetch of a new mobile QQ video remains unverified.
+
 ## Official bot integration, 2026-12-13
 
 This section supersedes the earlier RC1 static account setup below. On Node 24.23.0 with DSH and official IM 0.3.0-rc.1, all 65 tests passed without skips and the client built successfully. An isolated Web profile used QQ loopback and a disabled Feishu test account. No live chats were connected.

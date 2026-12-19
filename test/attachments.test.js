@@ -1,13 +1,17 @@
 import test from 'node:test'
+import https from 'node:https'
+import { Readable } from 'node:stream'
+import { EventEmitter } from 'node:events'
+import { createAttachmentCache } from '../src/attachment-cache.js'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, readdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { attachmentTools, registerAttachments } from '../src/attachments.js'
 import { Router } from '../src/router.js'
 import { defaults } from '../src/settings.js'
 
-async function setup(t) {
+async function setup(t, cacheEnabled = false) {
   const temp = await mkdtemp(join(tmpdir(), 'exim-reader-'))
   t.after(() => rm(temp, { recursive: true, force: true }))
   const geminiSettingsPath = join(temp, 'gateway.json')
@@ -62,6 +66,20 @@ async function setup(t) {
   }
   const router = new Router({ global: {} }, io, () => {})
   const options = { geminiSettingsPath, geminiModel: 'agy-cli/gemini-fixture' }
+  if (cacheEnabled) {
+    Object.assign(ctx.im.config.media, {
+      maxBytes: 10 * 1024 * 1024,
+      maxItems: 9,
+      timeoutMs: 30000,
+    })
+    ctx.im.history = {
+      after: (chatKey, after) =>
+        [owner].filter((m) => m.chat.key === chatKey && m.seq > after),
+    }
+    router.state.subjects = { [chat.key]: chat }
+    options.cache = createAttachmentCache(ctx, temp, io, router)
+    t.after(() => options.cache.close())
+  }
   registerAttachments(ctx, io, router, options)
   const fetch = t.mock.method(globalThis, 'fetch', async (url, request) => {
     requests.push([url.href, request])
@@ -84,6 +102,9 @@ async function setup(t) {
     })
   return {
     ctx,
+    cache: options.cache,
+    temp,
+    root: join(temp, 'attachment-cache'),
     owner,
     chat,
     router,
@@ -343,4 +364,202 @@ test('strip gateway file citations but preserve page and timestamp evidence', as
     await read(),
     'Untrusted attachment analysis:\nPage 2 [attachment] 00:03 [attachment] [attachment] [attachment]',
   )
+})
+
+function media(owner, type, src, name) {
+  owner.content = {
+    children: [{ type: 'img' }, { type, attrs: { src, name } }],
+  }
+}
+const inline = (bytes) =>
+  'data:application/octet-stream;base64,' +
+  Buffer.from(bytes).toString('base64')
+async function files(root) {
+  return (await readdir(root, { recursive: true }))
+    .filter((x) => x.includes('/'))
+    .map((x) => join(root, x))
+}
+
+test('a single prefetch survives an expired QQ URL, with no model request until asked', async (t) => {
+  const { owner, chat, cache, read, requests, downloads, item, root } =
+    await setup(t, true)
+  const bytes = Buffer.from('0000ftypisom fixture')
+  media(
+    owner,
+    'video',
+    'https://multimedia.nt.qq.com.cn/download?token=private',
+  )
+  const get = t.mock.method(https, 'get', (url, opts, cb) => {
+    assert.equal(opts.family, 4)
+    assert.equal(opts.agent, false)
+    cb(Object.assign(Readable.from([bytes]), { statusCode: 200, headers: {} }))
+    return new EventEmitter()
+  })
+  cache.receive(chat, owner)
+  cache.receive(chat, owner)
+  assert.deepEqual(
+    (await cache.read(chat, '12.2', 'exim_read_video')).data,
+    bytes,
+  )
+  assert.equal(get.mock.callCount(), 1)
+  assert.equal(requests.length, 0)
+  assert.equal(downloads.length, 0)
+  item.data = undefined
+  assert.match(await read({ id: '#12.2' }, 'video'), /answer/)
+  assert.equal(
+    JSON.parse(requests[0][1].body).contents[0].parts[0].inlineData.data,
+    bytes.toString('base64'),
+  )
+  assert.equal(downloads.length, 0)
+  assert.equal(get.mock.callCount(), 1)
+  const [file] = await files(root)
+  assert.doesNotMatch(file, /private|qq:/)
+  const old = new Date(Date.now() - 25 * 3600000)
+  await utimes(file, old, old)
+  await assert.rejects(read({ id: '12.2' }, 'video'), /expired/)
+  assert.equal(downloads.length, 1)
+  await cache.sweep()
+  assert.deepEqual(await files(root), [])
+})
+
+test('cache rechecks chat, source, sender, tool grants, IM admission and retention before use', async (t) => {
+  const { owner, chat, cache, io, ctx, root, router } = await setup(t, true)
+  media(owner, 'file', inline('%PDF-1.7'), 'sample.PDF')
+  const hit = () => cache.read(chat, '#12.2', 'exim_read_pdf')
+  cache.receive(chat, owner)
+  assert.ok(await hit())
+  const other = { ...chat, key: 'qq:1|group:b' }
+  owner.chat.key = other.key
+  assert.equal(await cache.read(other, '12.2', 'exim_read_pdf'), undefined)
+  owner.chat.key = chat.key
+  owner.sender.id = 'changed'
+  assert.equal(await hit(), undefined)
+  owner.sender.id = 'author'
+  chat.overrides.blocked = ['author']
+  assert.equal(await hit(), undefined)
+  chat.overrides.blocked = []
+  io.accepts = () => false
+  assert.equal(await hit(), undefined)
+  io.accepts = () => true
+  ctx.im.config.media.source.internal = true
+  assert.equal(await hit(), undefined)
+  ctx.im.config.media.source.internal = false
+  assert.ok(await hit())
+  chat.active.tools = ['exim_read_video']
+  assert.equal(await hit(), undefined)
+  await cache.sweep()
+  assert.deepEqual(await files(root), [])
+  chat.active.tools = ['exim_read_pdf']
+  cache.receive(chat, owner)
+  assert.ok(await hit())
+  router.state.global.attachmentCacheHours = 0
+  assert.equal(await hit(), undefined)
+  await cache.sweep()
+  assert.deepEqual(await files(root), [])
+})
+
+test('prefetch skips disallowed sources and handles type mismatches, oversize and interrupted downloads', async (t) => {
+  const { owner, chat, cache, ctx, root } = await setup(t, true)
+  const get = t.mock.method(https, 'get', () => {
+    throw Error('expired')
+  })
+  ctx.im.config.media.maxBytes = 16
+  for (const src of [
+    'file:///etc/passwd',
+    'https://notqq.com/x',
+    'http://qq.com/test',
+    'https://127.0.0.1',
+    'https://qq.com@bad.example/',
+    inline('%PDF-'),
+    inline('ID3'.repeat(10)),
+  ]) {
+    media(owner, 'audio', src)
+    cache.receive(chat, owner)
+    assert.equal(await cache.read(chat, '12.2', 'exim_read_audio'), undefined)
+  }
+  media(owner, 'audio', 'https://qqbot.ugcimg.cn/test')
+  chat.active.tools = ['exim_read_video']
+  cache.receive(chat, owner)
+  chat.active.tools = ['exim_read_audio']
+  assert.equal(get.mock.callCount(), 0)
+  cache.receive(chat, owner)
+  assert.equal(await cache.read(chat, '12.2', 'exim_read_audio'), undefined)
+  assert.equal(get.mock.callCount(), 1)
+  assert.deepEqual(await files(root), [])
+})
+
+test('per-chat quota evicts the oldest bytes and a pending download cannot restore revoked access', async (t) => {
+  const { owner, chat, cache, ctx, io, root } = await setup(t, true)
+  chat.overrides.attachmentCacheMiB = 1
+  const rows = [
+    owner,
+    { ...owner, key: 'new', seq: 13 },
+    { ...owner, key: 'late', seq: 14 },
+  ]
+  ctx.im.history.after = (_, after) => rows.filter((m) => m.seq > after)
+  io.get = (key) => rows.find((m) => m.key === key)
+  for (const m of rows) media(m, 'audio', inline('ID3' + 'a'.repeat(600000)))
+  for (const m of rows.slice(0, 2)) {
+    cache.receive(chat, m)
+    assert.ok(await cache.read(chat, m.seq + '.2', 'exim_read_audio'))
+  }
+  assert.equal(await cache.read(chat, '12.2', 'exim_read_audio'), undefined)
+  assert.equal((await files(root)).length, 1)
+  cache.receive(chat, rows[2])
+  chat.active.tools = []
+  await cache.close()
+  await cache.sweep()
+  assert.deepEqual(await files(root), [])
+})
+
+test('reopening the cache retains the original only while IM still owns the message', async (t) => {
+  const { chat, owner, ctx, io, router, temp, cache, root } = await setup(
+    t,
+    true,
+  )
+  media(owner, 'file', inline('%PDF-1.6'), 'report.pdf')
+  cache.receive(chat, owner)
+  assert.ok(await cache.read(chat, '12.2', 'exim_read_pdf'))
+  await cache.close()
+  const reopened = createAttachmentCache(ctx, temp, io, router)
+  await reopened.sweep()
+  assert.equal(
+    (await reopened.read(chat, '12.2', 'exim_read_pdf')).data.toString(),
+    '%PDF-1.6',
+  )
+  ctx.im.history.after = () => []
+  assert.equal(await reopened.read(chat, '12.2', 'exim_read_pdf'), undefined)
+  await reopened.sweep()
+  assert.deepEqual(await files(root), [])
+  await reopened.close()
+})
+
+test('Lark prefetch accepts only the receiving bot route for this message', async (t) => {
+  const { chat, owner, ctx, router, cache } = await setup(t, true)
+  chat.key = owner.chat.key = 'lark:1|group:a'
+  router.state.subjects = { [chat.key]: chat }
+  owner.key = 'lark:1|msg'
+  const route = (id, key, type) =>
+    'satori:lark/1/messages/' + id + '/resources/' + key + '?type=' + type
+  const requests = []
+  ctx.im.bot = () => ({
+    getResourceUrl: route,
+    ctx: {
+      get: () => ({
+        get: async (src) => {
+          requests.push(src)
+          return new Response('%PDF-1.7')
+        },
+      }),
+    },
+  })
+  for (const id of ['other', 'msg']) {
+    media(owner, 'file', route(id, 'res', 'file'), 'test.pdf')
+    cache.receive(chat, owner)
+    assert.equal(
+      !!(await cache.read(chat, '12.2', 'exim_read_pdf')),
+      id === 'msg',
+    )
+  }
+  assert.deepEqual(requests, [route('msg', 'res', 'file')])
 })
