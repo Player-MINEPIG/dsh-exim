@@ -194,10 +194,14 @@ export function registerAttachments(
         function check(message) {
           signal.throwIfAborted()
           const media = im.config.media
+          const sender = task?.sender ?? task?.attachmentSender
+          if (task && (!sender || task.auto))
+            throw Error(
+              'Attachment reads need a member request. Ask the member to mention the bot and identify the attachment.',
+            )
           if (
             !chat ||
-            !task?.sender ||
-            task.auto ||
+            !task ||
             task.denied ||
             chat.task !== task ||
             io.subject(session) !== chat ||
@@ -205,7 +209,7 @@ export function registerAttachments(
             chat.active?.id !== session ||
             !chat.active.writable ||
             !chat.active.tools.includes(name) ||
-            router.blocked(chat, task.sender) ||
+            router.blocked(chat, sender) ||
             (message &&
               (message.chat.key !== chat.key ||
                 message.sender.self ||
@@ -240,7 +244,9 @@ export function registerAttachments(
           })
           .catch(() => {
             signal.throwIfAborted()
-            throw Error('Chat attachment unavailable or access denied')
+            throw Error(
+              'Attachment reference missing or inaccessible. Ask for a new message quoting the file.',
+            )
           })
         check(owner)
         if (item.skipped === 'too-large' || item.data?.byteLength > limit)
@@ -254,7 +260,7 @@ export function registerAttachments(
           item.ref.message !== owner.key
         )
           throw Error(
-            'Attachment unavailable or expired. Ask the sender to resend it.',
+            'Attachment unavailable or expired. Ask the sender to resend the file itself. Quoting an expired link will not renew it.',
           )
         const data = Buffer.from(
           item.data.buffer,

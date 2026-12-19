@@ -16,7 +16,9 @@ This phase covers web search, reading ordinary pages, image understanding and ge
 
 Image generation follows the active session model at call time. Gemini defaults to Nano Banana and GPT defaults to GPT Image. The Agent can select a configured image model for one call. This leaves the session model, subsequent defaults and send permissions unchanged. Do not retry automatically with another model after a failure.
 
-The attachment MVP retrieves original files from the official IM service by message sequence and media index within the current chat. Use Gemini’s native input for video with sound, audio and PDF. Grant each reader separately, off by default. Send the original file and question on demand during a member-initiated request. Verify QQ voice messages separately with the official adapter’s audio rendition. Enable the first trial only in the QQ group currently using Gemini. Larger files and local transcoding remain undecided.
+The attachment MVP retrieves original files from the official IM service by message sequence and media index within the current chat. Use Gemini’s native input for video with sound, audio and PDF. Grant each reader separately, off by default. Send the original file and question on demand during a member-initiated request. Send the audio bytes supplied by the official QQ adapter directly to Gemini without an intermediate transcription service. Enable the first trial only in the QQ group currently using Gemini. Larger files and local transcoding remain undecided.
+
+During a window started by a member mention, a batch entirely from that member may continue an explicit attachment request or confirm the bot’s specific offer to read an attachment. Attribute this follow-up only for attachment permission checks. Work dispatch and work grants remain unchanged. Proactive participation, openers, other speakers and mixed batches do not inherit this access.
 
 ## Chats and sessions
 

@@ -33,7 +33,9 @@ Keep `storageDir` and other existing fields under the Web profile’s `dsh-exim`
 
 `exim_read_video`, `exim_read_audio` and `exim_read_pdf` each accept one media ID such as `#12.2` or `12` for the first item. Official IM saves the downloaded file in the DSH attachment store. The tool sends the original and the question to Gemini’s `generateContent` endpoint through the gateway and returns up to 12,000 characters. Enable IM downloads with local and internal media sources disabled. The file limit is the lower of the IM limit and 10 MiB. Proactive replies, new topics and unattended discussion batches cannot invoke the tools.
 
-Prefer MP4, WAV, MP3 or PDF. The official QQ adapter prefers the WAV rendition of voice messages. If only SILK or AMR is available, resend as WAV or MP3. If the platform offers no downloadable attachment, try sending the original as a file.
+During a window opened by a mention, the original caller may confirm an offer such as “Shall I test the earlier video?” with “Yes” if they are the only speaker in the batch. After other members join in, mention the bot again and identify the attachment. Resend the file if its QQ download link expired. Quoting the old message does not refresh it.
+
+Prefer MP4, WAV, MP3 or PDF. The official QQ adapter prefers the WAV rendition of voice messages. The reader sends the audio directly to Gemini without transcribing it first. The chat session receives Gemini’s text analysis. If only SILK or AMR is available, resend as WAV or MP3. If the platform offers no downloadable attachment, try sending the original as a file.
 
 ## Shared Bilibili videos
 

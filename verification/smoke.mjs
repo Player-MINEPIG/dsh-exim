@@ -361,14 +361,29 @@ try {
     values: { tools, receiveEnabled: false },
   })
   const count = (await fixture('sent')).length
+  await fixture('inject?ordinary=1&clip=1&sender=other&text=')
   await fixture('inject?ordinary=1&voice=1&sender=member&text=')
-  await until(async () => (await subject()).pendingCount === 1)
+  await until(async () => (await subject()).pendingCount === 2)
+  await api({
+    action: 'settings',
+    key,
+    values: { tools, receiveEnabled: true },
+  })
   await inject('QQ 语音转写测试')
   await until(
     async () =>
       (await fixture('sent')).length > count && !(await subject()).task,
   )
-  assert.equal((await fixture('sent')).at(-1), '已读到 WAV 语音')
+  assert.equal(
+    (await fixture('sent')).at(-1),
+    '已读到 WAV 语音，要测试之前的视频吗？',
+  )
+  await ordinary('测')
+  await until(
+    async () =>
+      (await fixture('sent')).length > count + 1 && !(await subject()).task,
+  )
+  assert.equal((await fixture('sent')).at(-1), '已读到 MP4 视频')
   if (bili) {
     await api({
       action: 'settings',
