@@ -380,7 +380,14 @@ try {
       ),
       ['text', 'image', 'image', 'image'],
     )
+  await api({
+    action: 'settings',
+    key,
+    values: { tools: ['exim_generate_image'] },
+  })
+  assert.equal((await subject()).current.imageModel, 'gpt-image-2.6')
   await api({ action: 'settings', key, values: { tools: [] } })
+  assert.equal((await subject()).current.imageModel, undefined)
   await checkGrants(original.id, [])
   await probe([])
   await assert.rejects(

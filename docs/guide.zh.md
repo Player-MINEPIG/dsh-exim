@@ -10,7 +10,11 @@
 
 如果升级前已保存的权限与当前会话不同，核对全部勾选项，点击「同步工具权限到当前会话」。从历史恢复会话时只保留原会话和当前设置共同允许的工具，也可用此按钮补齐授权。可在「当前会话参数与换绑」查看授权工具。如实际可用工具有差异，页面会另行列出。
 
-搜索复用官方 Web 服务。网页读取限匿名公网 IPv4、标准端口和同源跳转。检索词、网址和生图提示会发送给对应服务。官方看图工具要求关闭本地和内网媒体源。生图需在 profile 补丁的 dsh-exim 配置中设置 imageSettingsPath，指向含 baseUrl、apiKey 的服务端 JSON。imageModel 默认 gpt-image-2.6，使用兼容 images/generations 的 base64 输出。
+搜索复用官方 Web 服务。网页读取限匿名公网 IPv4、标准端口和同源跳转。检索词、网址和生图提示会发送给对应服务。官方看图工具要求关闭本地和内网媒体源。
+
+在 profile 补丁的 dsh-exim 配置中设置 `imageSettingsPath`，指向含 `baseUrl`、`apiKey` 的服务端 JSON。网关需支持 `images/generations` 的 base64 输出。使用 Magpie 的默认存储位置时可写成 `imageSettingsPath: !!js dshHomePath('storages', 'magpie-connect', 'settings.json')`。如提示生图未配置，请检查该文件是否已迁移。
+
+勾选「生成图片」后，`exim_generate_image` 按调用时的会话模型选择生图模型。Gemini 使用 `nanoBananaModel`（默认 `gemini-3.1-flash-image`），GPT 和其他模型沿用 `imageModel`（默认 `gpt-image-2.6`）。网关要求供应商前缀时请填写完整型号，例如 `agy-cli/gemini-3.1-flash-image`。Agent 可省略 `model` 或传 `auto`，也可按次指定 `nano-banana`、`gpt-image` 或上述两个已配置的型号。在「当前会话参数与换绑」可查看已授权会话的默认生图型号。群友可以说「这次用 Nano Banana 画一只猫」。失败后不自动重试。生成的图片保存在本聊天，发回群内还需授权 `exim_send_file`。
 
 使用 Magpie 0.9.1 时，在「设置 → Magpie 网关 → 网页搜索」测试搜索，再勾选「将 DSH 网页搜索切换到 Magpie」，等页面显示已启用。测试只验证网关。勾选会修改整个实例的搜索提供方。群聊仍需单独授权搜索。
 

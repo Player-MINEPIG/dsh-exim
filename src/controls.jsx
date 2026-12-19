@@ -110,7 +110,10 @@ export const toolNames = {
   exim_file_list: ['列出文件', '查看本聊天保存的文件名'],
   exim_file_read: ['读取笔记', '读取本聊天的文本文件'],
   exim_file_write: ['保存笔记', '创建或覆盖本聊天的文本文件'],
-  exim_generate_image: ['生成图片', '调用已配置的生图服务并保存到本聊天'],
+  exim_generate_image: [
+    '生成图片',
+    'Gemini 默认用 Nano Banana，GPT 默认用 GPT Image。可按次指定，生成后保存在本聊天',
+  ],
   exim_send_file: ['发送附件', '将本聊天保存的图片或文件发到本聊天'],
   im_history: ['查阅聊天记录', '按时间查看本聊天的消息'],
   im_read: ['读取指定消息', '按标识读取消息和可用附件'],

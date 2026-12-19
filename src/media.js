@@ -126,7 +126,19 @@ export function registerMedia(
   config,
   options = {},
 ) {
-  function register(name, description, field, run) {
+  const gpt = options.imageModel || 'gpt-image-2.6'
+  const banana = options.nanoBananaModel || 'gemini-3.1-flash-image'
+  const models = new Map([
+    [gpt, gpt],
+    [banana, banana],
+    ['gpt-image', gpt],
+    ['nano-banana', banana],
+  ])
+  function defaultImageModel(sessionModel) {
+    return /(?:^|[/:])gemini(?:$|[-_.:])/i.test(sessionModel) ? banana : gpt
+  }
+
+  function register(name, description, field, run, optional = {}) {
     ctx.tools.register({
       name,
       description,
@@ -135,6 +147,7 @@ export function registerMedia(
         type: 'object',
         properties: {
           [field]: { type: 'string', minLength: 1, maxLength: 4000 },
+          ...optional,
         },
         required: [field],
         additionalProperties: false,
@@ -169,30 +182,37 @@ export function registerMedia(
           typeof value !== 'string' ||
           !value.trim() ||
           value.length > 4000 ||
-          Object.keys(args).length !== 1 ||
+          Object.keys(args).some(
+            (key) => key !== field && !Object.hasOwn(optional, key),
+          ) ||
           !exec.callId
         )
           throw Error('Invalid media request')
         const operationId = createHash('sha256')
           .update(JSON.stringify([id, task.id, name, exec.callId]))
           .digest('hex')
-        return run(value, chat, check, operationId, exec.signal)
+        return run(args, chat, check, operationId, exec)
       },
     })
   }
 
   register(
     'exim_generate_image',
-    'Generate one image from a prompt using the configured image service. Use when a member requests art. Omit private details. Returns a saved chat filename. Use exim_send_file to share it.',
+    'Generate one image when a member requests art. Omit private details. Leave model on auto unless a specific model is needed. Do not retry or switch models on failure. Returns a saved chat filename. Use exim_send_file to share it.',
     'prompt',
-    async (prompt, chat, check, operationId, signal) => {
+    async ({ prompt, model = 'auto' }, chat, check, operationId, exec) => {
+      if (model === 'auto') {
+        const route = exec.agent.model?.current() ?? chat.active.composition
+        model = defaultImageModel(route?.model)
+      }
+      if (!models.has(model)) throw Error('Unsupported image model')
       const gateway = await endpoint(options.imageSettingsPath)
       check()
       const { bytes, format } = await generate(
         gateway,
-        options.imageModel || 'gpt-image-2.6',
+        models.get(model),
         prompt,
-        signal,
+        exec.signal,
         operationId,
       )
       check()
@@ -200,13 +220,20 @@ export function registerMedia(
       await files.write(chat.key, name, bytes, check)
       return name
     },
+    {
+      model: {
+        type: 'string',
+        enum: ['auto', ...models.keys()],
+        description: `Auto follows the current session. Gemini uses Nano Banana (${banana}), other models use GPT Image (${gpt}). Override for this call only.`,
+      },
+    },
   )
 
   register(
     'exim_send_file',
     'Send one saved chat filename to this chat. Images appear inline. When confirming a document, mention its saved filename because QQ may show it as unnamed. Use only when sharing is intended. Never repeat an uncertain delivery automatically.',
     'name',
-    async (name, chat, check, operationId, signal) => {
+    async ({ name }, chat, check, operationId, { signal }) => {
       const bytes = await files.read(chat.key, name)
       if (bytes.length > ctx.im.config.send.maxMediaBytes)
         throw Error('Chat upload limit exceeded')
@@ -228,4 +255,5 @@ export function registerMedia(
         : 'Delivery ' + result.status + '. Do not retry automatically.'
     },
   )
+  return { defaultImageModel }
 }

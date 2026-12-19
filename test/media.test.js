@@ -59,7 +59,7 @@ test(
 const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
 
-async function setup(t) {
+async function setup(t, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'exim-media-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const imageSettingsPath = join(dir, 'settings.json')
@@ -111,7 +111,7 @@ async function setup(t) {
       start: clock(3),
       end: clock(4),
     }),
-    { imageSettingsPath },
+    { imageSettingsPath, ...options },
   )
   const exec = { agent: { session: { id: 'session' } }, callId: 'call' }
   return {
@@ -119,10 +119,71 @@ async function setup(t) {
     chat,
     files,
     ctx,
+    agent: exec.agent,
+    tools,
     generate: (args) => tools.exim_generate_image.execute(args, exec),
     send: (args) => tools.exim_send_file.execute(args, exec),
   }
 }
+
+test('image selection follows the live session, including per-call overrides', async (t) => {
+  const { generate, agent, chat, tools, send } = await setup(t)
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (_, request) => {
+    requests.push(JSON.parse(request.body).model)
+    return Response.json({ data: [{ b64_json: png }] })
+  })
+  chat.active.composition = { model: 'group/gpt-ds-eco' }
+  let current
+  agent.model = { current: () => current }
+  const prompt = 'a tabby cat'
+  await generate({ prompt })
+  current = { model: 'agy-cli/gemini-4-neon' }
+  await generate({ prompt })
+  await generate({ prompt, model: 'gpt-image' })
+  await generate({ prompt, model: 'auto' })
+  current = { model: 'codex/gpt-5' }
+  await generate({ prompt, model: 'nano-banana' })
+  await generate({ prompt })
+  assert.deepEqual(requests, [
+    'gpt-image-2.6',
+    'gemini-3.1-flash-image',
+    'gpt-image-2.6',
+    'gemini-3.1-flash-image',
+    'gemini-3.1-flash-image',
+    'gpt-image-2.6',
+  ])
+  const schema = tools.exim_generate_image.parameters
+  assert.deepEqual(schema.required, ['prompt'])
+  assert.ok(schema.properties.model.enum.includes('nano-banana'))
+  await assert.rejects(send({ name: 'a.png', model: 'auto' }), /Invalid/)
+  for (const model of ['other', 'constructor', null, {}])
+    await assert.rejects(generate({ prompt, model }), /Unsupported/)
+  assert.equal(requests.length, 6)
+})
+
+test('configured model IDs are selectable and failure never bills a fallback', async (t) => {
+  const { generate, chat, tools } = await setup(t, {
+    imageModel: 'custom/gpt-image',
+    nanoBananaModel: 'custom/gemini-image',
+  })
+  chat.active.composition = { model: 'Gemini-4' }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (_, request) => {
+    requests.push(JSON.parse(request.body).model)
+    return new Response(null, { status: 403 })
+  })
+  const choices = tools.exim_generate_image.parameters.properties.model.enum
+  for (const model of ['auto', 'custom/gpt-image', 'custom/gemini-image']) {
+    assert.ok(choices.includes(model))
+    await assert.rejects(generate({ prompt: 'cat', model }), /403/)
+  }
+  assert.deepEqual(requests, [
+    'custom/gemini-image',
+    'custom/gpt-image',
+    'custom/gemini-image',
+  ])
+})
 
 test('generation saves bytes in this chat and an explicit send delivers inline through IM', async (t) => {
   const { generate, send, files, calls, chat } = await setup(t)
