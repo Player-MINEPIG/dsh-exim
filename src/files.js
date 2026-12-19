@@ -30,7 +30,7 @@ function regular(stat) {
 
 // Only the plugin creates directories under its private storage root. Pin
 // each directory on Linux so replacing a parent cannot redirect an operation.
-async function inDirectory(path, run) {
+export async function inDirectory(path, run) {
   try {
     await mkdir(path, { mode: 0o700 })
   } catch (error) {
@@ -57,7 +57,7 @@ async function entries(dir) {
   return files
 }
 
-async function readFile(dir, name) {
+export async function readFile(dir, name) {
   const file = await open(
     join(dir, name),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

@@ -15,11 +15,11 @@ const readers = {
   ],
 }
 export const attachmentTools = Object.keys(readers)
-const limit = 10 * 1024 * 1024
+export const limit = 10 * 1024 * 1024
 
 // Match IM's depth-first media indices, including pictures in mixed messages.
-export function mediaLabels(message, tools) {
-  const labels = []
+export function attachments(message, tools) {
+  const items = []
   let index = 0
   function visit(node) {
     if (['img', 'audio', 'video', 'file'].includes(node.type)) {
@@ -32,12 +32,31 @@ export function mediaLabels(message, tools) {
         else if (/\.(mp3|wav|aac|flac|ogg|m4a)$/i.test(name)) kind = 'audio'
       }
       if (tools.includes('exim_read_' + kind))
-        labels.push('[' + kind + ' #' + message.seq + '.' + index + ']')
+        items.push({ kind, index, src: node.attrs?.src })
     }
     for (const child of node.children ?? []) visit(child)
   }
   if (message.content && message.seq) visit(message.content)
-  return labels
+  return items
+}
+
+export function mediaLabels(message, tools) {
+  return attachments(message, tools).map(
+    ({ kind, index }) => '[' + kind + ' #' + message.seq + '.' + index + ']',
+  )
+}
+
+export function restrictedDownloads(media) {
+  return (
+    media?.download &&
+    media.source &&
+    !media.source.file &&
+    !media.source.internal
+  )
+}
+
+export function matchesAttachment(data, kind) {
+  return mimeType(data).startsWith(readers['exim_read_' + kind][0])
 }
 
 // Use the payload, since QQ voice filenames and content types can describe
@@ -144,7 +163,7 @@ export function registerAttachments(
   ctx,
   io,
   router,
-  { geminiSettingsPath, geminiModel },
+  { geminiSettingsPath, geminiModel, cache },
 ) {
   const im = ctx.im
   for (const [name, [prefix, instruction]] of Object.entries(readers)) {
@@ -217,12 +236,7 @@ export function registerAttachments(
                 router.blocked(chat, message.sender.id)))
           )
             throw Error('Chat attachment permission denied')
-          if (
-            !media?.download ||
-            !media.source ||
-            media.source.file ||
-            media.source.internal
-          )
+          if (!restrictedDownloads(media))
             throw Error(
               'Chat attachment downloads require restricted IM media sources',
             )
@@ -235,19 +249,23 @@ export function registerAttachments(
           'Gemini reader',
         )
         check()
-        let owner
-        const item = await im.media
-          .readFile(chat.key, id, signal, (message) => {
-            check(message)
-            owner = message
-            return true
-          })
-          .catch(() => {
-            signal.throwIfAborted()
-            throw Error(
-              'Attachment reference missing or inaccessible. Ask for a new message quoting the file.',
-            )
-          })
+        const cached = await cache?.read(chat, id, name, signal)
+        let owner = cached?.owner
+        check(owner)
+        const item =
+          cached ??
+          (await im.media
+            .readFile(chat.key, id, signal, (message) => {
+              check(message)
+              owner = message
+              return true
+            })
+            .catch(() => {
+              signal.throwIfAborted()
+              throw Error(
+                'Attachment reference missing or inaccessible. Ask for a new message quoting the file.',
+              )
+            }))
         check(owner)
         if (item.skipped === 'too-large' || item.data?.byteLength > limit)
           throw Error(

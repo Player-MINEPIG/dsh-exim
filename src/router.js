@@ -256,6 +256,7 @@ export class Router {
               : '自动创建失败，请检查工作区、模型、预设和权限'
         }
       }
+      this.attachmentCache?.receive(s, message)
       if (!m.addressed && !m.command) s.lastOrdinary = this.now()
       if (s.active && !s.unavailable) await this.route(s, this.present(s, m))
       s.seen = m.seq

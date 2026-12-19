@@ -38,7 +38,7 @@ function publicAddress(address) {
   )
 }
 
-function publicLookup(host, authorize, done) {
+export function publicLookup(host, authorize, done) {
   dns.lookup(host, { family: 4, all: true }, (error, answers) => {
     try {
       authorize()

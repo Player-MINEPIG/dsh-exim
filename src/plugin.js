@@ -13,6 +13,7 @@ import path from 'node:path'
 import { Router } from './router.js'
 import { registerFiles } from './files.js'
 import { registerMedia } from './media.js'
+import { createAttachmentCache } from './attachment-cache.js'
 import { registerAttachments } from './attachments.js'
 import { registerWeb } from './web.js'
 import { changesFor } from './grants.js'
@@ -69,7 +70,13 @@ export async function apply(
     (s) => router.config(s),
     { imageSettingsPath, imageModel, nanoBananaModel },
   )
-  registerAttachments(ctx, io, router, { geminiSettingsPath, geminiModel })
+  const cache = createAttachmentCache(ctx, storageDir, io, router)
+  router.attachmentCache = cache
+  registerAttachments(ctx, io, router, {
+    geminiSettingsPath,
+    geminiModel,
+    cache,
+  })
   registerWeb(ctx, io.subject)
   // Restored allowlists may refer to any of the tools registered above.
   await io.restrictLive()
@@ -156,6 +163,12 @@ export async function apply(
       save()
     })
   }
+  void cache.sweep()
+  const cleanup = setInterval(() => cache.sweep(), 60000)
+  ctx.effect(() => () => {
+    clearInterval(cleanup)
+    return cache.close()
+  })
   const timer = setInterval(() => {
     for (const s of subjects())
       if (!router.jobs.has(s.key))
@@ -361,6 +374,7 @@ export async function apply(
                 )
                   await router.serial('settings', () => change(body))
                 else await change(body)
+                await cache.sweep()
               } else if (req.method !== 'GET') return send(405, {})
               send(200, await view())
             } catch (error) {

@@ -18,6 +18,8 @@ Image generation follows the active session model at call time. Gemini defaults 
 
 The attachment MVP retrieves original files from the official IM service by message sequence and media index within the current chat. Use Gemini’s native input for video with sound, audio and PDF. Grant each reader separately, off by default. Send the original file and question on demand during a member-initiated request. Send the audio bytes supplied by the official QQ adapter directly to Gemini without an intermediate transcription service. Enable the first trial only in the QQ group currently using Gemini. Larger files and local transcoding remain undecided.
 
+When a chat grants a reader, immediately try to cache newly received downloadable attachments of that kind in the background, including ordinary messages. Cover video, audio (including QQ voice) and PDF. Isolate chats and allow configurable retention and capacity, defaulting to 24 hours and 256 MiB per chat. Prefetch never calls a model. Recheck the message and permissions before reading, prefer the cache and download on demand on a miss. Clean up on expiry, quota overflow or revocation.
+
 During a window started by a member mention, a batch entirely from that member may continue an explicit attachment request or confirm the bot’s specific offer to read an attachment. Attribute this follow-up only for attachment permission checks. Work dispatch and work grants remain unchanged. Proactive participation, openers, other speakers and mixed batches do not inherit this access.
 
 ## Chats and sessions

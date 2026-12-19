@@ -42,6 +42,8 @@ export function apply(ctx) {
   )
 }
 const labels = {
+  attachmentCacheHours: '附件缓存时长（小时）',
+  attachmentCacheMiB: '每个聊天的缓存容量（MiB）',
   workspace: '工作区',
   agentPreset: 'Agent 预设',
   provider: '模型提供商',
@@ -94,6 +96,9 @@ const hints = {
   limit: '触发本轮的消息单独投递。设为 0 可关闭自动附带。',
   extendReceiveSeconds:
     '从最新消息到达时算起。原截止时间更晚时保留原时间，多条消息不累加。',
+  attachmentCacheHours:
+    '仅预取已授权读取的视频、音频和 PDF，不调用模型。设为 0 关闭并清理缓存。',
+  attachmentCacheMiB: '超出容量时优先清理最早存入的附件。',
   receiveSeconds: '设为 0 也可关闭保持接收。',
   receiveEnabled:
     '群聊 @、主动接话或开题后，普通消息等当前回复结束后合并处理。机器人可引用一条、继续话题或保持沉默。需允许接收普通群消息。',
@@ -512,6 +517,9 @@ function Settings({ data, s, bot, run, retention = false }) {
               <div className="ex-grid">
                 <div className="ex-wide ex-auto">{field('auto')}</div>
                 {field('tools')}
+                {field('attachmentCacheHours')}
+                {effective.attachmentCacheHours > 0 &&
+                  field('attachmentCacheMiB')}
                 {!draft &&
                   s?.active?.writable &&
                   !sameTools(effective.tools, s.active.tools) && (

@@ -22,7 +22,11 @@ Files persist across bindings under files in plugin storage, separated by chat. 
 
 ## Reading group video, audio and PDF attachments
 
-Enable 读取视频, 读取音频 and 读取 PDF separately in the target chat’s tool permissions. Saving updates the active binding. Send a file, then quote the original message and mention the bot to summarize a PDF, transcribe a voice message or describe video and dialogue with timestamps. Identify the intended file when there are several. The official IM service must have received the attachment and still be able to download it.
+Enable 读取视频, 读取音频 and 读取 PDF separately in the target chat’s tool permissions. Saving updates the active binding. Send a file, then quote the original message and mention the bot to summarize a PDF, transcribe a voice message or describe video and dialogue with timestamps. Identify the intended file when there are several. Reads prefer cached originals and fall back to official IM downloads.
+
+Adjust retention and capacity under 群聊机器人 → 会话配置. Defaults are 256 MiB per chat and 24 hours from storage. Reads do not extend retention. Set hours to 0 to disable and clear caching while keeping on-demand downloads. The oldest items are evicted first. Revoking a reader clears its cached type. Expired items become unreadable immediately and are removed at startup and every minute.
+
+New attachments received after authorization are eligible even without a mention. Prefetch writes only to the plugin’s private `attachment-cache` directory, inaccessible to chat file tools, and never calls a model. QQ prefetch accepts supported Tencent HTTPS sources. Feishu resources must match the receiving bot and original message. IM download limits and queue capacity apply. The original message must still be accessible in IM history at read time.
 
 Keep `storageDir` and other existing fields under the Web profile’s `dsh-exim` configuration. Add these two fields for a configured Magpie gateway and use a Gemini model available on that gateway.
 
@@ -31,9 +35,9 @@ Keep `storageDir` and other existing fields under the Web profile’s `dsh-exim`
     geminiModel: agy-cli/gemini-4-neon
 ```
 
-`exim_read_video`, `exim_read_audio` and `exim_read_pdf` each accept one media ID such as `#12.2` or `12` for the first item. Official IM saves the downloaded file in the DSH attachment store. The tool sends the original and the question to Gemini’s `generateContent` endpoint through the gateway and returns up to 12,000 characters. Enable IM downloads with local and internal media sources disabled. The file limit is the lower of the IM limit and 10 MiB. Proactive replies, new topics and unattended discussion batches cannot invoke the tools.
+`exim_read_video`, `exim_read_audio` and `exim_read_pdf` each accept one media ID such as `#12.2` or `12` for the first item. On a cache miss, official IM saves on-demand downloads to the DSH attachment store with its own retention policy. The tool sends the original and the question to Gemini’s `generateContent` endpoint through the gateway and returns up to 12,000 characters. Enable IM downloads with local and internal media sources disabled. The file limit is the lower of the IM limit and 10 MiB. Proactive replies, new topics and unattended discussion batches cannot invoke the tools.
 
-During a window opened by a mention, the original caller may confirm an offer such as “Shall I test the earlier video?” with “Yes” if they are the only speaker in the batch. After other members join in, mention the bot again and identify the attachment. Resend the file if its QQ download link expired. Quoting the old message does not refresh it.
+During a window opened by a mention, the original caller may confirm an offer such as “Shall I test the earlier video?” with “Yes” if they are the only speaker in the batch. After other members join in, mention the bot again and identify the attachment. Resend the file if its QQ download link expired and no valid cache entry remains. Quoting the old message does not refresh it.
 
 Prefer MP4, WAV, MP3 or PDF. The official QQ adapter prefers the WAV rendition of voice messages. The reader sends the audio directly to Gemini without transcribing it first. The chat session receives Gemini’s text analysis. If only SILK or AMR is available, resend as WAV or MP3. If the platform offers no downloadable attachment, try sending the original as a file.
 

@@ -361,9 +361,16 @@ try {
     values: { tools, receiveEnabled: false },
   })
   const count = (await fixture('sent')).length
+  const cacheDir = join(home, 'dsh-exim', 'attachment-cache')
+  const cached = () =>
+    fs
+      .readdirSync(cacheDir, { recursive: true })
+      .filter((x) => /\d+\.\d+\.[a-f0-9]{64}$/.test(x))
   await fixture('inject?ordinary=1&clip=1&sender=other&text=')
   await fixture('inject?ordinary=1&voice=1&sender=member&text=')
   await until(async () => (await subject()).pendingCount === 2)
+  await until(() => cached().length === 2)
+  assert.equal((await fixture('sent')).length, count)
   await api({
     action: 'settings',
     key,
@@ -427,6 +434,7 @@ try {
     key,
     values: { tools: ['exim_generate_image'] },
   })
+  assert.deepEqual(cached(), [])
   assert.equal((await subject()).current.imageModel, 'gpt-image-2.6')
   await api({ action: 'settings', key, values: { tools: [] } })
   assert.equal((await subject()).current.imageModel, undefined)
