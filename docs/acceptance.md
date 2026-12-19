@@ -2,6 +2,10 @@
 
 [中文](acceptance.zh.md) · [Reproduction](guide.md)
 
+## Gemini attachment reading, 2026-12-19
+
+Synthetic files with no chat content verified the trial gateway’s native Gemini endpoint. It identified the PDF code, the color and number in the WAV speech, and both the red-to-blue sequence and the soundtrack in the MP4. An isolated DSH Web smoke test used the official QQ decoder, real IM storage and a loopback Gemini fixture. A regular voice message followed by a mention triggered the reader with the preferred WAV rendition. This test does not cover download links delivered by mobile QQ.
+
 ## Official bot integration, 2026-12-13
 
 This section supersedes the earlier RC1 static account setup below. On Node 24.23.0 with DSH and official IM 0.3.0-rc.1, all 65 tests passed without skips and the client built successfully. An isolated Web profile used QQ loopback and a disabled Feishu test account. No live chats were connected.

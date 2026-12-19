@@ -1,11 +1,13 @@
 import { defaults, botOf, routes, validate } from './settings.js'
 import { biliTools } from './bili.js'
+import { attachmentTools } from './attachments.js'
 
 export const safeTools = [
   'im_history',
   'im_read',
   'im_members',
   'im_read_image',
+  ...attachmentTools,
   'exim_web_search',
   'exim_web_read',
   ...biliTools,

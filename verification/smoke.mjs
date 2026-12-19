@@ -43,12 +43,25 @@ pkg.dsh.profile.bundles.push('@deepseek-ai/dsh-im-bundle', 'dsh-exim')
 pkg.dependencies['dsh-exim'] = 'file:' + root
 fs.writeFileSync(manifest, JSON.stringify(pkg))
 const patchFile = join(profile, 'cordis.patch.yml')
+const geminiSettingsPath = join(home, 'gemini.json')
+fs.writeFileSync(
+  geminiSettingsPath,
+  JSON.stringify({
+    baseUrl: 'http://127.0.0.1:' + port + '/v1/',
+    apiKey: 'fixture-reader',
+  }),
+)
 const bili = process.env.EXIM_BILI_DIR
 if (bili) {
   fs.mkdirSync(join(home, 'dsh-exim'))
   fs.symlinkSync(resolve(bili), join(home, 'dsh-exim/bili'))
 }
 const fixturePatch = `
+- id: dsh-exim
+  config:
+    storageDir: !!js dshHomePath('dsh-exim')
+    geminiSettingsPath: ${JSON.stringify(geminiSettingsPath)}
+    geminiModel: agy-cli/gemini-fixture
 ${bili ? fs.readFileSync(join(root, 'src/bili/cordis.patch.yml'), 'utf8') : ''}
 - id: im-connector-qq
   disabled: true
@@ -342,6 +355,20 @@ try {
   await api({ action: 'settings', key, values: { tools } })
   await checkGrants(original.id, tools)
   await probe(tools)
+  await api({
+    action: 'settings',
+    key,
+    values: { tools, receiveEnabled: false },
+  })
+  const count = (await fixture('sent')).length
+  await fixture('inject?ordinary=1&voice=1&sender=member&text=')
+  await until(async () => (await subject()).pendingCount === 1)
+  await inject('QQ 语音转写测试')
+  await until(
+    async () =>
+      (await fixture('sent')).length > count && !(await subject()).task,
+  )
+  assert.equal((await fixture('sent')).at(-1), '已读到 WAV 语音')
   if (bili) {
     await api({
       action: 'settings',
