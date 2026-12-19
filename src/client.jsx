@@ -1070,6 +1070,9 @@ function Panel({ open, openBots }) {
                                 s.active.composition.provider,
                               会话模型:
                                 s.current?.model ?? s.active.composition.model,
+                              ...(s.current?.imageModel && {
+                                默认生图模型: s.current.imageModel,
+                              }),
                               授权工具:
                                 s.active.tools
                                   .map((t) => toolNames[t]?.[0] ?? t)

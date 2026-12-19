@@ -32,7 +32,7 @@ export const inject = [
 ]
 export async function apply(
   ctx,
-  { storageDir, imageSettingsPath, imageModel },
+  { storageDir, imageSettingsPath, imageModel, nanoBananaModel },
 ) {
   const stewardRoute = await loadStewardRoute()
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
@@ -53,10 +53,14 @@ export async function apply(
   const io = host(ctx, state)
   const router = new Router(state, io, save)
   const files = registerFiles(ctx, storageDir, io.subject)
-  registerMedia(ctx, files, io.subject, io.writable, (s) => router.config(s), {
-    imageSettingsPath,
-    imageModel,
-  })
+  const media = registerMedia(
+    ctx,
+    files,
+    io.subject,
+    io.writable,
+    (s) => router.config(s),
+    { imageSettingsPath, imageModel, nanoBananaModel },
+  )
   registerWeb(ctx, io.subject)
   // Restored allowlists may refer to any of the tools registered above.
   await io.restrictLive()
@@ -150,6 +154,13 @@ export async function apply(
   }, 1000)
   ctx.effect(() => () => clearInterval(timer))
 
+  function currentSession(row) {
+    const current = io.current(row)
+    if (current?.tools.includes('exim_generate_image'))
+      current.imageModel = media.defaultImageModel(current.model)
+    return current
+  }
+
   async function view() {
     const { retentionMs, maxRecords } = ctx.im.config
     const presets = (await ctx.agentPresets.list())
@@ -177,7 +188,7 @@ export async function apply(
         subjects().map(async (s) => ({
           key: s.key,
           active: s.active,
-          current: io.current(s.active),
+          current: currentSession(s.active),
           paused: !!s.paused,
           canSend: io.canBind(s.key),
           lastOrdinary: s.lastOrdinary,

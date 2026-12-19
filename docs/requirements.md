@@ -14,6 +14,8 @@ The group preset denies capabilities by default and retains verified chat tools.
 
 This phase covers web search, reading ordinary pages, image understanding and generation, and sharing files and images in the group. Use the embedded bili-scroll MCP for shared Bilibili videos. Storyboards, subtitles and video search require separate per-session grants, all off by default. Prefer video links or short links on QQ cards. For Bilibili miniapp cards without links, search by public title and use cover comparisons as supporting evidence. Ask the sender to confirm unresolved duplicates, conflicting covers or uncertain matches. Only contact external services on a model call. Leave feed browsing, account interactions and posting disabled. Full audiovisual input and the default model remain undecided. Use the character selected for the session in Tavern. Character content cannot grant permissions.
 
+Image generation follows the active session model at call time. Gemini defaults to Nano Banana and GPT defaults to GPT Image. The Agent can select a configured image model for one call. This leaves the session model, subsequent defaults and send permissions unchanged. Do not retry automatically with another model after a failure.
+
 ## Chats and sessions
 
 An IM subject is one group or direct chat for a particular platform and bot account. Active bindings are one-to-one. Each subject can have at most one active session, and each session can serve at most one subject at a time.
