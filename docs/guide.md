@@ -90,6 +90,10 @@ Sender blocks apply at both bot and chat level. To block a whole chat, paste its
 
 Mention the bot first. QQ and Feishu share multiline text and native reply references. Send `/help` for commands available to the sender. Everyone can use `/whoami` to see their own platform sender ID and withdraw their own queued request with `/undo ID`. Authorized members can also use `/status`, `/stop`, `/topics`, `/topics movies|music` and `/topics -`. The plugin intercepts unknown and built-in official commands.
 
+Custom prompts under 接话高级选项 must return `{"join":true,"seq":12,"motivation":"a chance to continue the joke"}` with a sequence number from the batch. A missing or invalid reason prevents a join. Return `{"join":false}` to decline. The main Agent can decline either a join or a topic in character. A confirmed send within the last minute provides timing context without imposing a minimum wait.
+
+Casual replies default to one message. The model can mark separate beats with `[[next]]` on its own line, up to three messages spaced about 0.4 to 1.6 seconds apart depending on the next message length. Ordinary line breaks, code blocks, work and tool results stay together. The first response to a mention quotes the request. During proactive replies or listening, the model may use a first line such as `[[quote:12]]` for an eligible quote or return only `[[silent]]` to say nothing. A new eligible mention or recognized quote of the bot interrupts the sequence.
+
 Under 发言策略, both 唤起后保持接收 and 收到新消息时延长接收 default to on. The initial window lasts five minutes and each new message leaves at least one minute. Override either switch or duration globally, per bot or per group. Admit ordinary group messages and keep the history message limit above zero.
 
 Lin mentions the bot and three people add comments while it replies. Their messages appear under 待接收. Once idle, the bot can quote one, continue the topic or stay silent without another mention. Lin can steer and restart the timer by mentioning it again. Other mentions queue and receive the batch as background. Quote display depends on platform support.

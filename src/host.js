@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
+import { groupStyle } from './conversation.js'
 
 import { availableTools, safeTools } from './catalog.js'
 import { checkImages, grants } from './grants.js'
@@ -25,13 +26,18 @@ export function host(ctx, state) {
   ctx.on(
     'system-prompt/assemble',
     (assembly, { session }, next) => {
-      if (
-        session &&
-        subject(session.id)?.active.composition.agentPreset === 'exim-chat'
-      )
+      const s = session && subject(session.id)
+      if (s?.active.composition.agentPreset === 'exim-chat') {
         assembly.sections = assembly.sections.filter(
           (section) => !hostSections.has(section.name),
         )
+        if (!s.direct)
+          assembly.sections.push({
+            name: 'exim:group-style',
+            order: 500,
+            text: groupStyle,
+          })
+      }
       return next()
     },
     { prepend: true },
@@ -333,11 +339,13 @@ export function host(ctx, state) {
       })
       if (result.status !== 'confirmed') s.error = '指令或队列回执未确认'
     },
-    async publish(s, text, key = s.task.trigger) {
+    async publish(s, text, key, part = 0) {
       if (!writable(s.key, s.task.sender)) return false
       const result = await im.send(s.key, text, {
         session: s.active.id,
-        operationId: 'exim:result:' + s.task.id,
+        operationId: part
+          ? 'exim:part:' + part + ':' + s.task.id
+          : 'exim:result:' + s.task.id,
         ...(key && im.history.get(key) && { quote: key }),
       })
       return result.status === 'confirmed'

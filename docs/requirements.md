@@ -4,6 +4,8 @@
 
 ## Scope
 
+Before public release, breaking changes are allowed. Verify the current format without maintaining compatibility with earlier formats.
+
 The first version focuses on group bots for QQ and Feishu. The independent dsh-exim plugin uses the official DSH IM service and its adapters. All extensions live in this plugin. Personal assistants have a separate design and may receive full permissions from their owner. Persistent identity across chats remains open for later discussion.
 
 In its first phase, the group bot acts as a capable group member with a persona. It can chat, research the web, understand videos, send images, take notes, create files, and handle lightweight requests from group members. The rules below govern when it joins conversations or starts topics. The bot operates independently of DSH Orchestration. Runtime controls must limit the data and actions available to each group so members cannot use the bot to operate the owner’s devices arbitrarily.
@@ -70,6 +72,16 @@ For example, after group A moves from S1 to S2 and DSH restarts, S1 still appear
 ### Chat mode
 
 Deliver the trigger once, separately from the background. For each subject, select the latest eligible messages added since the last successful chat context delivery, up to a configurable limit of 20 by default. Present them in chronological order. If fewer are available, use only those new messages. The Agent can retrieve older history on demand.
+
+#### Group conversation and reasons to speak
+
+Casual chat usually focuses on one concrete detail from the character’s own interests, perspective or feelings. Fragments, jokes and disagreement are welcome. Avoid running commentary, repetition, unsolicited advice and routine follow-up questions. Ask only out of genuine interest or to clarify something. Ground personal experiences in character facts, memories or actual participation. Respond directly to mentions and keep explanations, code and work results complete.
+
+Default to silence while listening, including during a reception window. The decision model must give a specific reason for selecting a message. The main Agent decides in character whether to join or start a topic. A suggestion carries no authority. Favor direct conversational follow-ups and give others room after speaking, when ignored or during their own exchanges. Declining a proactive turn closes its provisional window and returns ordinary arrivals during generation to normal evaluation. A silent background turn leaves the existing window intact.
+
+Usually send one message. The model can mark two or three distinct conversational beats for sequential delivery with short pauses. Ordinary newlines stay intact. Only the first message can quote a source. A proactive reply may quote the selected message when helpful. Recheck permissions and applicable speaking hours before each send. Cancel remaining messages on a new eligible mention, a recognized quote of the bot or an unconfirmed send. Topic cooldown begins at the first confirmed send.
+
+Undecided storage for lasting experiences and group relationships. One option keeps personality and mood in Tavern, human-authored lore in world books, and sourced experiences and interactions in the plugin scoped by chat, character and member.
 
 #### Joining discussions and starting topics
 

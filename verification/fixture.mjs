@@ -18,8 +18,9 @@ export async function apply(ctx) {
   if (!ctx.workspaceRegistry.list().length)
     await ctx.workspaceRegistry.create(process.env.DSH_HOME, 'Exim test')
   // Register the official QQ adapter with loopback transport only.
-  const { default: adapter } =
-    await import('@deepseek-ai/cordis-plugin-im-adapter-qq')
+  const { default: adapter } = await import(
+    '@deepseek-ai/cordis-plugin-im-adapter-qq'
+  )
   const connector = ctx.imConnector
   ctx.effect(() =>
     connector.registerPlatform({
@@ -90,14 +91,17 @@ export async function apply(ctx) {
         let text = 'Fixture response'
         if (options.system?.includes('Return JSON {"join"')) {
           const rows = JSON.parse(options.messages.at(-1).content[0].text)
-          text = JSON.stringify({ join: true, seq: rows.at(-1).seq })
+          text = JSON.stringify({
+            join: true,
+            seq: rows.at(-1).seq,
+            motivation: '名字有趣',
+          })
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
         } else if (input.includes('QQ 语音转写测试')) {
           const last = JSON.stringify(options.messages.at(-1))
           const followup =
-            last.includes('Continue participating naturally') &&
-            last.includes('测')
+            last.includes('You are listening') && last.includes('测')
           const id = input.match(
             followup ? /\[video (#\d+\.\d+)\]/ : /\[audio (#\d+\.\d+)\]/,
           )?.[1]
@@ -142,8 +146,18 @@ export async function apply(ctx) {
           text = '[[quote:' + batch.background[0].seq + ']]\n暗号是青竹'
         } else if (input.includes('薄荷绿') && input.includes('围巾搭吗')) {
           text = '薄荷绿很搭'
-        } else if (input.includes('薯泥和奶盖')) {
-          text = '我选薯泥'
+        } else if (input.includes('先听听就好')) {
+          text = '[[silent]]'
+        } else if (
+          input.includes('薯泥和奶盖') &&
+          input.includes('名字有趣') &&
+          input.includes('[[silent]]') &&
+          JSON.stringify([
+            options.system,
+            ...options.messages.filter((m) => m.role === 'system'),
+          ]).includes('Never invent shared history')
+        ) {
+          text = '我选薯泥\n[[next]]\n光念就饿了'
         }
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'text-delta', index: 0, text }
