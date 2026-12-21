@@ -314,8 +314,17 @@ try {
       end: '00:00',
     },
   })
+  const beforeJoin = (await fixture('sent')).length
+  await ordinary('先听听就好')
+  await until(
+    async () => (await subject()).pendingCount === 0 && !(await subject()).task,
+  )
   await ordinary('薯泥和奶盖哪个好听？')
-  await until(async () => (await fixture('sent')).includes('我选薯泥'))
+  await until(async () => (await fixture('sent')).includes('光念就饿了'))
+  assert.deepEqual((await fixture('sent')).slice(beforeJoin), [
+    '我选薯泥',
+    '光念就饿了',
+  ])
   await api({ action: 'settings', key, values: {} })
   await inject('/help')
   await inject('/stop')

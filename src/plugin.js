@@ -167,6 +167,7 @@ export async function apply(
   const cleanup = setInterval(() => cache.sweep(), 60000)
   ctx.effect(() => () => {
     clearInterval(cleanup)
+    for (const { controller } of router.sending.values()) controller.abort()
     return cache.close()
   })
   const timer = setInterval(() => {

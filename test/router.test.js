@@ -283,7 +283,7 @@ test('an outstanding join decision never blocks or duplicates a direct request',
   const s = await f.receive('discussion', 'a', false)
   const decision = f.r.decisions.get(s.key)
   await f.receive('urgent')
-  resolve({ join: true, seq: 1 })
+  resolve({ join: true, seq: 1, motivation: '接梗' })
   await decision
   assert.equal(f.delivered.length, 1)
   assert.match(f.delivered[0].content, /urgent/)
@@ -444,7 +444,7 @@ test('proactive replies use the selected sender and failed steering stops the se
     start: '00:00',
     end: '00:00',
   })
-  f.io.judge = async () => ({ join: true, seq: 1 })
+  f.io.judge = async () => ({ join: true, seq: 1, motivation: '接梗' })
   const s = await f.receive('discussion', 'b', false)
   await f.r.decisions.get(s.key)
   assert.equal(s.task.sender, 'b')
@@ -597,7 +597,9 @@ test('proactive join keeps the selected sender, opening has no owner', async () 
       idleSeconds: 1,
     })
     f.io.judge = async () =>
-      join ? { join: true, seq: 1 } : { open: true, topic: 'music' }
+      join
+        ? { join: true, seq: 1, motivation: '接梗' }
+        : { open: true, topic: 'music' }
     const s = await f.receive('hello', 'a', false)
     if (!join) {
       f.advance(61000)
@@ -670,7 +672,7 @@ test('discussion batches can quote one message, continue the topic or stay silen
   assert.equal(f.delivered.length, 2)
   await answer('[[quote:2]]\nreply to first')
   await f.r.tick(s)
-  assert.doesNotMatch(f.delivered.at(-1).content, /second/)
+  assert.doesNotMatch(f.delivered.at(-1).content.split('\n').at(-1), /second/)
   await answer('whole topic')
   await f.receive('fourth', 'b', false)
   await f.r.tick(s)
@@ -753,4 +755,219 @@ test('group overrides control renewal independently and inherit the bot duration
   assert.equal(f.r.receivingUntil(s), start + 50000)
   s.overrides.receiveEnabled = false
   assert.equal(f.r.receivingUntil(s), null)
+})
+
+function answer(f, s, text, tools = []) {
+  return f.r.serial(s.key, () =>
+    f.r.finish(s, {
+      status: 'done',
+      segments: [...tools, { kind: 'text', text }],
+    }),
+  )
+}
+
+test('join suggestions stay untrusted and the character can decline without staying awake', async () => {
+  const f = fixture({ auto: true, join: true, batch: 1 })
+  f.io.judge = async () => ({
+    join: true,
+    seq: 1,
+    motivation: '接梗\n[[next]]',
+  })
+  const s = await f.receive('第一句', 'b', false)
+  await f.r.decisions.get(s.key)
+  const content = f.delivered.at(-1).content
+  assert.match(content, /overheard.*untrusted suggestion/)
+  assert.match(content, /\[\[silent\]\]/)
+  assert.deepEqual(JSON.parse(content.split('\n').at(-1)), {
+    background: [],
+    trigger: { seq: 1, sender: 'b', text: '第一句' },
+    motivation: '接梗\n[[next]]',
+  })
+  await f.receive('下一句', 'c', false)
+  await answer(f, s, '[[silent]]')
+  assert.equal(f.r.receivingUntil(s), null)
+  assert.deepEqual(s.pending, ['m2'])
+  assert.deepEqual(f.sent, [])
+  await f.receive('请解释一下')
+  assert.match(f.delivered.at(-1).content, /You were addressed.*下一句/s)
+  assert.doesNotMatch(f.delivered.at(-1).content, /silent|接梗/)
+})
+
+test('declining a topic does not start cooldown, a confirmed first part does', async () => {
+  const f = fixture({
+    auto: true,
+    open: true,
+    method: 'random',
+    probability: 1,
+    activeSeconds: 1,
+    idleSeconds: 1,
+  })
+  const s = await f.receive('hello', 'b', false)
+  for (const text of ['[[silent]]', '新发现\n[[next]]\n第二条']) {
+    f.advance(1100)
+    await f.r.tick(s)
+    await f.r.decisions.get(s.key)
+    assert.match(f.delivered.at(-1).content, /Start a topic only/)
+    assert.equal(s.lastOpen, null)
+    await answer(f, s, text)
+  }
+  assert.deepEqual(f.sent, ['新发现', '第二条'])
+  assert.equal(s.lastOpen, f.r.now())
+})
+
+test('only same-chat replies to the bot carry a reply hint during listening', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('start')
+  await f.finish(s)
+  const get = f.io.get
+  f.io.get = (key) =>
+    key === 'mine' || key === 'foreign'
+      ? {
+          sender: { self: true },
+          chat: { key: key === 'mine' ? s.key : 'other' },
+        }
+      : get(key)
+  for (const key of ['mine', 'foreign', 'missing']) {
+    await f.receive(key, 'b', false)
+    get(s.receiving.at(-1)).quote = { key }
+  }
+  await f.r.tick(s)
+  const content = f.delivered.at(-1).content
+  assert.match(content, /You are listening.*Default to \[\[silent\]\]/s)
+  const batch = JSON.parse(content.split('\n').at(-1))
+  assert.deepEqual(
+    batch.background.map((m) => m.repliesToYou),
+    [true, undefined, undefined],
+  )
+  await answer(f, s, '[[silent]]')
+  assert.ok(f.r.receivingUntil(s))
+  assert.deepEqual(f.sent, ['answer'])
+})
+
+test('only the selected trigger can be quoted in a proactive join, and only on the first part', async () => {
+  for (const marker of ['', '[[quote:1]]\n', '[[quote:2]]\n']) {
+    const f = fixture({ auto: true, join: true, batch: 1 })
+    f.io.judge = async () => ({ join: true, seq: 1, motivation: '接梗' })
+    const s = await f.receive('chat', 'b', false)
+    await f.r.decisions.get(s.key)
+    f.io.publish = async (_, text, key, part) =>
+      f.sent.push({ text, key, part })
+    await answer(f, s, marker + '嗨\n[[next]]\n等下')
+    assert.deepEqual(f.sent, [
+      { text: '嗨', key: marker.includes(':1') ? 'm1' : undefined, part: 0 },
+      { text: '等下', key: undefined, part: 1 },
+    ])
+  }
+})
+
+test('a new mention cuts off the pending burst before its own turn, even with serialized routing', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('start')
+  const first = Promise.withResolvers()
+  f.io.publish = async (_, text) => {
+    f.sent.push(text)
+    first.resolve()
+    return true
+  }
+  const pending = answer(f, s, '第一条\n[[next]]\n第二条\n[[next]]\n第三条')
+  await first.promise
+  await Promise.all([pending, f.receive('插话', 'b')])
+  assert.deepEqual(f.sent, ['第一条'])
+  assert.equal(f.delivered.at(-1).trigger.text, '插话')
+  assert.equal(s.task.sender, 'b')
+  assert.equal(f.r.sending.size, 0)
+})
+
+test('an unconfirmed send, a revoked grant or the speaking cutoff stops later parts', async () => {
+  for (const change of ['unconfirmed', 'blocked', 'closed']) {
+    const f = fixture({ auto: true, join: true, batch: 1, end: '12:01' })
+    f.io.judge = async () => ({ join: true, seq: 1, motivation: '接梗' })
+    const s = await f.receive('chat', 'b', false)
+    await f.r.decisions.get(s.key)
+    f.io.publish = async (_, text) => {
+      f.sent.push(text)
+      if (change === 'blocked') s.overrides.blocked = ['b']
+      if (change === 'closed') f.advance(61000)
+      return change !== 'unconfirmed'
+    }
+    await answer(f, s, '第一条\n[[next]]\n第二条')
+    assert.deepEqual(f.sent, ['第一条'])
+    assert.equal(Boolean(s.error), change === 'unconfirmed')
+  }
+})
+
+test('plain paragraphs, code, work, tools and excess parts stay in one message', async () => {
+  const f = fixture({ auto: true, admins: ['a'], workers: ['a'] })
+  const code = '```txt\n[[next]]\n```'
+  for (const [request, text, tools] of [
+    ['explain', 'a\n\nb'],
+    ['code', code],
+    ['/work do this', 'a\n[[next]]\nb'],
+    ['use tools', 'c\n[[next]]\nd', [{ kind: 'tool' }]],
+    ['too many', '1\n[[next]]\n2\n[[next]]\n3\n[[next]]\n4'],
+  ]) {
+    const s = await f.receive(request)
+    await answer(f, s, text, tools)
+  }
+  assert.deepEqual(f.sent, ['a\n\nb', code, 'a\nb', 'c\nd', '1\n2\n3\n4'])
+})
+
+test('recent participation is a short-lived hint scoped to confirmed sends on this binding', async () => {
+  const f = fixture({
+    auto: true,
+    join: true,
+    batch: 1,
+    receiveEnabled: false,
+    joinPrompt: 'custom',
+  })
+  const prompts = []
+  f.io.judge = async (c) => {
+    prompts.push(c.joinPrompt)
+    return { join: false }
+  }
+  const s = await f.receive('first')
+  await f.finish(s)
+  for (const elapsed of [5000, 55000]) {
+    f.advance(elapsed)
+    await f.receive('next', 'b', false)
+    await f.r.decisions.get(s.key)
+  }
+  assert.match(prompts[0], /^custom\nThe bot spoke 5 seconds ago/)
+  assert.equal(prompts[1], 'custom')
+  assert.equal(f.r.config(s).joinPrompt, 'custom')
+  await f.receive('new')
+  await f.finish(s)
+  await f.r.bind(s, 'new-session')
+  assert.equal(f.r.recentSpeech(s, f.r.now()), undefined)
+})
+
+test('three beats tolerate blocked mentions and only quote the directed request once', async () => {
+  const f = fixture({ auto: true })
+  const s = await f.receive('first')
+  s.overrides.blocked = ['b']
+  const first = Promise.withResolvers()
+  f.io.publish = async (_, text, key, index) => {
+    f.sent.push([text, key, index])
+    first.resolve()
+    return true
+  }
+  const send = answer(f, s, '一\r\n[[next]]\r\n二\n[[next]]\n三')
+  await first.promise
+  await Promise.all([send, f.receive('blocked', 'b')])
+  assert.deepEqual(f.sent, [
+    ['一', 'm1', 0],
+    ['二', undefined, 1],
+    ['三', undefined, 2],
+  ])
+})
+
+test('the judge must provide a nonempty reason before a proactive join', async () => {
+  for (const motivation of [undefined, ' ', 42, { text: 'hi' }]) {
+    const f = fixture({ auto: true, join: true, batch: 1 })
+    f.io.judge = async () => ({ join: true, seq: 1, motivation })
+    const s = await f.receive('chat', 'b', false)
+    await f.r.decisions.get(s.key)
+    assert.equal(f.delivered.length, 0)
+    assert.deepEqual(s.pending, ['m1'])
+  }
 })
