@@ -178,7 +178,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 ## Development decisions and open questions
 
-The development build targets DSH and official IM `0.3.0-rc.1`. Remove static adapters and import local rules in order from `im.config.sources` on first load. Keep credentials with the official service and require explicit opt-in per official record ID, including after recreation. Bound owner chats go to the central steward first. Other sources and unmanaged bots follow official routing. A managed bot consumes unmatched messages without forwarding them to the official Agent. Opting out preserves bindings and rules.
+The development build targets DSH and official IM `0.3.0-rc.N`. Remove static adapters and import local rules in order from `im.config.sources` on first load. Keep credentials with the official service and require explicit opt-in per official record ID, including after recreation. Bound owner chats go to the central steward first. Other sources and unmanaged bots follow official routing. A managed bot consumes unmatched messages without forwarding them to the official Agent. Opting out preserves bindings and rules.
 
 The shared AWS Web instance on port 3080 hosts development trials. Initial setup reuses the two bots' credentials and designated group scopes with fresh subject settings. Test sessions, history, queues and member grants stay in the isolated instance. Stop the previous receiver before switching.
 

@@ -23,7 +23,7 @@
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.3.0-rc.1"
+    "dsh": ">=0.3.0-rc.0 <0.3.0-rc.-"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

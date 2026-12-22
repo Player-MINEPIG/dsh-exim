@@ -53,7 +53,7 @@ QQ 图文卡片中的 `jump_url` 可以直接用于取帧。对于仅有标题�
 
 「B 站读字幕」需单独授权。若启用，请在安装目录单独配置仅服务账号可读的 `bili_credential.json`，格式沿用 bili-scroll。该 MCP 进程的画面请求也会使用已配置的凭据。字幕可能缺失或为自动转写，超过 12000 字符会截断。不需要登录时保留匿名看画面即可。移除 MCP 前先将已授权的群换绑到不依赖这些工具的会话。
 
-## 升级到 DSH 0.3.0-rc.1
+## 升级到 DSH 0.3.0-rc.4
 
 使用同版本的 DSH 和官方 IM。Node 版本须满足 `^24.22.3 || >=26.13.1`。旧宿主请保留原插件。升级前备份 profile、官方 IM 存储、会话和 dsh-exim 状态，等待任务与队列清空，停止旧接收端。
 
@@ -63,7 +63,7 @@ QQ 图文卡片中的 `jump_url` 可以直接用于取帧。对于仅有标题�
 
 ## 安装和接入
 
-1. 在独立 DSH Web profile 安装 `@deepseek-ai/dsh-im-bundle@0.3.0-rc.1`。在插件仓库运行 `npm ci`、`npm run check`、`npm pack`，用 `dsh plugin --profile <名称> add <包的绝对路径>` 安装。确认 profile 的 `package.json` 中 `dsh.profile.bundles` 将本插件排在官方 IM bundle 之后。插件补丁沿用全 profile 停用 `im-session-commands` 的设置。
+1. 在独立 DSH Web profile 安装 `@deepseek-ai/dsh-im-bundle@0.3.0-rc.4`。在插件仓库运行 `npm ci`、`npm run check`、`npm pack`，用 `dsh plugin --profile <名称> add <包的绝对路径>` 安装。确认 profile 的 `package.json` 中 `dsh.profile.bundles` 将本插件排在官方 IM bundle 之后。插件补丁沿用全 profile 停用 `im-session-commands` 的设置。
 2. 启动 Web，在官方「机器人」添加 QQ 或飞书账号，限定到测试群。每个账号只运行一个接收端。打开「群聊机器人 → 机器人配置」，核对两层范围后点击「开启托管」。要回复，官方和群聊规则都要允许发送。接收普通消息还需平台事件授权，并选择「全部消息」。
 3. 在侧边栏打开「群聊机器人」。选工作区、预设、提供商和模型并保存。DSH 要求挂接会话的工作目录与工作区实际路径相同。默认预设 `exim-chat` 允许本群读取、绑定历史和指定历史会话的官方查询。工具白名单必须与实际可见工具一致。启用「自动创建并绑定会话」前先核对接入范围。接入规则必须允许发送才能新建会话。主动接话和开题另行设置。没有合适配置时，首条消息只登记主体。
 4. 展开主体卡片新建或从本主体的绑定历史恢复会话。普通 Web 会话和其他所有者的托管会话不能直接接管。等待任务及队列结束再换绑。手动解绑会暂停此聊天。可手动绑定，或恢复策略，让后续消息按设置决定是否自动建会话。会话可从卡片和工作区打开。仅转发 IM 触发轮次的文本结果。
@@ -104,7 +104,7 @@ QQ 图文卡片中的 `jump_url` 可以直接用于取帧。对于仅有标题�
 
 ## 复现
 
-使用 Node 24.23.0 和 DSH、官方 IM 0.3.0-rc.1。将两个环境变量分别指向 DSH 安装和已安装官方 IM 的 Web profile 下的 `node_modules/@deepseek-ai`。最后一个参数是独立测试目录的父目录。
+使用 Node 24.23.0 和 DSH、官方 IM 0.3.0-rc.4。将两个环境变量分别指向 DSH 安装和已安装官方 IM 的 Web profile 下的 `node_modules/@deepseek-ai`。最后一个参数是独立测试目录的父目录。
 
 ```sh
 export EXIM_HOST_PACKAGES=/path/to/dsh/node_modules/@deepseek-ai
