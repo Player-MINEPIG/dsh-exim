@@ -53,7 +53,7 @@ To upgrade, rerun the installer above, reload the `exim-bili` service and refres
 
 Grant B 站读字幕 separately. To enable it, provide a service-account-only `bili_credential.json` in the installation directory using the bili-scroll format. Frame requests in this MCP process also use any configured credentials. Subtitles may be absent or auto-generated and are truncated at 12,000 characters. Keep previews anonymous if login is unnecessary. Before removing the MCP, rebind authorized chats to sessions without these tools.
 
-## Upgrading to DSH 0.3.0-rc.1
+## Upgrading to DSH 0.3.0-rc.4
 
 Use matching DSH and official IM builds. Node must satisfy `^24.22.3 || >=26.13.1`. Keep the previous plugin on older hosts. Before upgrading, back up the profile, official IM stores, sessions and dsh-exim state. Wait for tasks and queues to drain and stop the previous receiver.
 
@@ -63,7 +63,7 @@ Add the same application ID under official Bots or reuse the existing record. Li
 
 ## Setup and operation
 
-1. Install `@deepseek-ai/dsh-im-bundle@0.3.0-rc.1` in an isolated DSH Web profile. Run `npm ci`, `npm run check` and `npm pack` in the plugin repository. Install with `dsh plugin --profile <name> add <absolute-package-path>`. Verify that the profile’s `package.json` lists this plugin after the official IM bundle in `dsh.profile.bundles`. The patch still disables `im-session-commands` across the profile.
+1. Install `@deepseek-ai/dsh-im-bundle@0.3.0-rc.4` in an isolated DSH Web profile. Run `npm ci`, `npm run check` and `npm pack` in the plugin repository. Install with `dsh plugin --profile <name> add <absolute-package-path>`. Verify that the profile’s `package.json` lists this plugin after the official IM bundle in `dsh.profile.bundles`. The patch still disables `im-session-commands` across the profile.
 2. Start Web, add a QQ or Feishu bot in official Bots and restrict it to a test group. Run one receiver per account. Open 群聊机器人 → 机器人配置, review both scopes and select 开启托管. Replies require both official and local send permission. Ordinary messages also require platform event grants and 全部消息.
 3. Open 群聊机器人 from the sidebar. Choose a workspace, preset, provider and model and save. DSH requires the actual working directory to equal the attached workspace path. The default `exim-chat` preset allows local chat reads, binding history and official queries targeting historical sessions. The tool allowlist must match the visible tools. Check admission before enabling automatic creation and binding. New sessions require send permission. Configure proactive participation separately. Without a suitable configuration the first message only registers the subject.
 4. Expand a card to create a session or restore one from this subject's history. Ordinary Web sessions and sessions owned by another router cannot be adopted directly. Wait for the task and queue to finish before rebinding. Manual unbinding pauses the chat. Bind manually or resume the policy for subsequent messages. Open sessions from the card or workspace. Only IM-triggered turns forward text results.
@@ -104,7 +104,7 @@ The third tool call starts work mode by default. Further mentions from the dispa
 
 ## Reproduce
 
-Use Node 24.23.0 and DSH and official IM 0.3.0-rc.1. Point the two variables at `node_modules/@deepseek-ai` in the DSH installation and an IM-enabled Web profile respectively. The last argument is the parent directory for isolated tests.
+Use Node 24.23.0 and DSH and official IM 0.3.0-rc.4. Point the two variables at `node_modules/@deepseek-ai` in the DSH installation and an IM-enabled Web profile respectively. The last argument is the parent directory for isolated tests.
 
 ```sh
 export EXIM_HOST_PACKAGES=/path/to/dsh/node_modules/@deepseek-ai
