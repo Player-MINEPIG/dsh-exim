@@ -12,9 +12,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Router } from './router.js'
 import { registerFiles } from './files.js'
-import { registerMedia } from './media.js'
+import { maxReferences, registerMedia } from './media.js'
 import { createAttachmentCache } from './attachment-cache.js'
-import { registerAttachments } from './attachments.js'
+import { registerAttachments, restrictedDownloads } from './attachments.js'
 import { registerWeb } from './web.js'
 import { changesFor } from './grants.js'
 import { host } from './host.js'
@@ -34,12 +34,7 @@ export const inject = [
 ]
 export async function apply(
   ctx,
-  {
-    storageDir,
-    imageSettingsPath,
-    geminiSettingsPath,
-    geminiModel,
-  },
+  { storageDir, imageSettingsPath, geminiSettingsPath, geminiModel },
 ) {
   const stewardRoute = await loadStewardRoute()
   fs.mkdirSync(storageDir, { recursive: true, mode: 0o700 })
@@ -60,14 +55,11 @@ export async function apply(
   const io = host(ctx, state)
   const router = new Router(state, io, save)
   const files = registerFiles(ctx, storageDir, io.subject)
-  registerMedia(
-    ctx,
-    files,
-    io.subject,
-    io.writable,
-    (s) => router.config(s),
-    { imageSettingsPath },
-  )
+  registerMedia(ctx, files, io.subject, io.writable, (s) => router.config(s), {
+    imageSettingsPath,
+    accepts: io.accepts,
+    blocked: (chat, sender) => router.blocked(chat, sender),
+  })
   const cache = createAttachmentCache(ctx, storageDir, io, router)
   router.attachmentCache = cache
   registerAttachments(ctx, io, router, {
@@ -177,8 +169,15 @@ export async function apply(
 
   function currentSession(row) {
     const current = io.current(row)
-    if (current?.tools.includes('exim_generate_image'))
+    if (current?.tools.includes('exim_generate_image')) {
       current.imageModel = 'Magpie MCP'
+      current.imageReferences = {
+        max: maxReferences,
+        message:
+          current.tools.includes('im_read_image') &&
+          !!restrictedDownloads(ctx.im.config.media),
+      }
+    }
     return current
   }
 

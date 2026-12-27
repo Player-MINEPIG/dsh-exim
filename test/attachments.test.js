@@ -292,6 +292,11 @@ test('number mixed media including images and resolve only readable same-chat qu
     router.present(chat, m).text,
     'summarize\n[video #14.1]\n引用[audio #12.2]\n引用[pdf #12.3]',
   )
+  chat.active.tools.push('im_read_image', 'exim_generate_image')
+  assert.equal(
+    router.present(chat, m).text,
+    'summarize\n[video #14.1]\n引用[image #12.1]\n引用[audio #12.2]\n引用[pdf #12.3]',
+  )
   chat.overrides.blocked = ['author']
   assert.equal(router.present(chat, m).text, 'summarize\n[video #14.1]')
   chat.active.tools = []

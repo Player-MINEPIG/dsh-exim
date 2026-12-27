@@ -18,7 +18,7 @@ export const attachmentTools = Object.keys(readers)
 export const limit = 10 * 1024 * 1024
 
 // Match IM's depth-first media indices, including pictures in mixed messages.
-export function attachments(message, tools) {
+export function attachments(message, tools, includeImages = false) {
   const items = []
   let index = 0
   function visit(node) {
@@ -31,7 +31,11 @@ export function attachments(message, tools) {
         else if (/\.(mp4|mov|m4v)$/i.test(name)) kind = 'video'
         else if (/\.(mp3|wav|aac|flac|ogg|m4a)$/i.test(name)) kind = 'audio'
       }
-      if (tools.includes('exim_read_' + kind))
+      if (kind === 'img' && includeImages) kind = 'image'
+      if (
+        (kind === 'image' && includeImages) ||
+        tools.includes('exim_read_' + kind)
+      )
         items.push({ kind, index, src: node.attrs?.src })
     }
     for (const child of node.children ?? []) visit(child)
@@ -41,7 +45,9 @@ export function attachments(message, tools) {
 }
 
 export function mediaLabels(message, tools) {
-  return attachments(message, tools).map(
+  const images =
+    tools.includes('im_read_image') && tools.includes('exim_generate_image')
+  return attachments(message, tools, images).map(
     ({ kind, index }) => '[' + kind + ' #' + message.seq + '.' + index + ']',
   )
 }

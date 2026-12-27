@@ -78,7 +78,7 @@ async function setup(t, options = {}) {
       writable: true,
       tools: ['exim_generate_image', 'exim_send_file'],
     },
-    task: { id: 'turn', trigger: 'message' },
+    task: { id: 'turn', trigger: 'message', sender: 'caller' },
   }
   const calls = []
   const tools = {}
@@ -112,7 +112,12 @@ async function setup(t, options = {}) {
       start: clock(3),
       end: clock(4),
     }),
-    { imageSettingsPath, ...options },
+    {
+      imageSettingsPath,
+      accepts: () => true,
+      blocked: () => false,
+      ...options,
+    },
   )
   const exec = { agent: { session: { id: 'session' } }, callId: 'call' }
   return {
@@ -375,5 +380,132 @@ test('malformed results, private links, Hub errors and stale bindings never save
     })
   }
   assert.equal(calls.length, 8)
+  assert.equal(save.mock.callCount(), 0)
+})
+
+async function referenceFixture(t) {
+  const blocked = new Set()
+  const fixture = await setup(t, {
+    blocked: (_, id) => blocked.has(id),
+    accepts: (message) => !message.hidden,
+  })
+  const { ctx, chat } = fixture
+  chat.active.tools.push('im_read_image')
+  const owner = {
+    key: 'original',
+    seq: 12,
+    sender: { id: 'author' },
+    chat: { key: chat.key },
+    content: { children: [{ type: 'audio' }, { type: 'img' }] },
+  }
+  const item = {
+    data: Buffer.from([255, 216, 255, 0]),
+    ref: { kind: 'image', chat: chat.key, message: owner.key, index: 2 },
+  }
+  ctx.im.history.get = (key) => (key === owner.key ? owner : undefined)
+  ctx.im.config.media = {
+    download: true,
+    source: { file: false, internal: false },
+  }
+  ctx.im.media = {
+    readFile: async (key, id, signal, allow) => {
+      assert.equal(key, chat.key)
+      if (!allow(owner)) throw Error('private source')
+      return item
+    },
+  }
+  return { ...fixture, owner, item, blocked }
+}
+
+test('reference images mix original IM bytes and past outputs in order, even with a model override', async (t) => {
+  const { generate, chat, item } = await referenceFixture(t)
+  const calls = mockHub(t, (b) =>
+    b.method === 'tools/list' ? catalog('codex/gpt-image-2') : complete,
+  )
+  const first = await generate({ prompt: 'create' })
+  const second = await generate({
+    prompt: 'fuse',
+    model: 'gpt-image',
+    reference_images: [first, '#12.2'],
+  })
+  const data = 'data:image/png;base64,' + png
+  assert.deepEqual(calls[2].params.arguments.reference_images, [
+    data,
+    'data:image/jpeg;base64,' + item.data.toString('base64'),
+  ])
+  chat.active.tools = ['exim_generate_image']
+  await generate({ prompt: 'edit', reference_images: [second] })
+  assert.deepEqual(calls.at(-1).params.arguments.reference_images, [data])
+  await generate({ prompt: 'fresh' })
+  assert.ok(!Object.hasOwn(calls.at(-1).params.arguments, 'reference_images'))
+})
+
+test('bad or foreign references fail the whole request without text-only fallback', async (t) => {
+  const { generate, files, chat, item, ctx, owner, blocked } =
+    await referenceFixture(t)
+  const calls = mockHub(t)
+  const name = 'image-00000000-0000-4000-8000-000000000000.png'
+  await files.write('qq|group:b', name, Buffer.from(png, 'base64'))
+  const edit = (...ids) => generate({ prompt: 'edit', reference_images: ids })
+  for (const id of [
+    'https://example.com',
+    'data:image/png;base64,' + png,
+    '../' + name,
+    'test.png',
+    name,
+    '#12.1',
+    null,
+    1,
+    {},
+  ])
+    await assert.rejects(edit('#12.2', id))
+  await assert.rejects(edit())
+  await assert.rejects(edit(...Array(5).fill('12.2')))
+  for (const prop of ['file', 'internal']) {
+    ctx.im.config.media.source[prop] = true
+    await assert.rejects(edit('12.2'), /restricted/)
+    ctx.im.config.media.source[prop] = false
+  }
+  for (const sender of ['caller', 'author']) {
+    blocked.add(sender)
+    await assert.rejects(edit('12.2'))
+    blocked.delete(sender)
+  }
+  owner.hidden = true
+  await assert.rejects(edit('12.2'))
+  owner.hidden = false
+  chat.active.tools.pop()
+  await assert.rejects(edit('12.2'), /access/)
+  chat.active.tools.push('im_read_image')
+  item.ref.chat = 'foreign'
+  await assert.rejects(edit('12.2'))
+  item.ref.chat = chat.key
+  item.data = Buffer.from('a text document')
+  await assert.rejects(edit('12.2'), /MiB/)
+  item.data = Buffer.alloc(8 * 1024 * 1024)
+  item.data.set(Buffer.from(png, 'base64'))
+  await assert.rejects(edit('12.2', '12.2', '12.2'), /MiB/)
+  assert.equal(calls.length, 0)
+})
+
+test('revocation during selection or while waiting drops the request or result', async (t) => {
+  const { generate, ctx, files, chat } = await referenceFixture(t)
+  const save = t.mock.method(files, 'write')
+  const calls = mockHub(t, (body) => {
+    if (body.method === 'tools/list') {
+      chat.active.tools.pop()
+      return catalog('codex/gpt-image-2')
+    }
+    ctx.im.history.get = () => undefined
+    return pending('img_wait')
+  })
+  const edit = { prompt: 'edit', reference_images: ['#12.2'] }
+  await assert.rejects(generate({ ...edit, model: 'gpt-image' }), /access/)
+  chat.active.tools.push('im_read_image')
+  await assert.rejects(generate(edit), /permission/)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['tools/list', 'tools/call'],
+  )
   assert.equal(save.mock.callCount(), 0)
 })

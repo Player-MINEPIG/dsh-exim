@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { attachments, restrictedDownloads } from './attachments.js'
 import { magpieImage } from './magpie-image.js'
 import { allowed } from './settings.js'
 
 const maxImage = 10 * 1024 * 1024
+export const maxReferences = 4
+const mediaId = /^#?([1-9]\d{0,14})(?:\.([1-9]\d{0,3}))?$/
+const generatedName =
+  /^image-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(?:png|jpeg|webp|gif)$/
 const png = Buffer.from('89504e470d0a1a0a', 'hex')
 
 function imageFormat(data) {
@@ -48,6 +53,111 @@ export function registerMedia(
   config,
   options = {},
 ) {
+  // Keep IDs chat-local. Never let an Agent supply a URL, path or data URI.
+  async function resolveReferences(ids, chat, check, signal) {
+    if (ids === undefined) return { check }
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > maxReferences ||
+      ids.some(
+        (id) =>
+          typeof id !== 'string' ||
+          (!mediaId.test(id) && !generatedName.test(id)),
+      )
+    )
+      throw Error(
+        'Invalid references. Expected 1–4 chat image IDs or generated filenames',
+      )
+    const owners = []
+    const im = ctx.im
+    const needsIM = ids.some((id) => mediaId.test(id))
+    function verify() {
+      check()
+      const task = chat.task
+      const sender = task.sender ?? task.attachmentSender
+      if (!sender || task.auto || options.blocked(chat, sender))
+        throw Error('Reference images require a member request')
+      if (!needsIM) return
+      if (
+        !chat.active.tools.includes('im_read_image') ||
+        !restrictedDownloads(im.config.media)
+      )
+        throw Error(
+          'Chat references require image access and restricted IM media sources',
+        )
+      for (const owner of owners) {
+        const message = im.history.get(owner.key)
+        if (
+          !message ||
+          message.sender.id !== owner.sender.id ||
+          message.chat.key !== chat.key ||
+          message.seq !== owner.seq ||
+          message.sender.self ||
+          !options.accepts(message) ||
+          options.blocked(chat, message.sender.id)
+        )
+          throw Error('Chat image permission denied')
+      }
+    }
+    const references = []
+    let total = 0
+    for (const id of ids) {
+      verify()
+      const match = mediaId.exec(id)
+      let bytes
+      if (match) {
+        let owner
+        const index = Number(match[2] ?? 1)
+        const item = await im.media
+          .readFile(chat.key, id, signal, (message) => {
+            if (
+              message.chat.key !== chat.key ||
+              message.seq !== Number(match[1]) ||
+              !attachments(message, [], true).some(
+                (item) => item.index === index,
+              )
+            )
+              return false
+            owner = message
+            owners.push(owner)
+            verify()
+            return true
+          })
+          .catch(() => {
+            signal?.throwIfAborted()
+            throw Error('Chat image unavailable. Ask for the image again.')
+          })
+        verify()
+        if (
+          !owner ||
+          item.skipped ||
+          !item.data?.byteLength ||
+          item.ref?.kind !== 'image' ||
+          item.ref.chat !== chat.key ||
+          item.ref.message !== owner.key ||
+          item.ref.index !== index
+        )
+          throw Error('Chat image unavailable. Ask for the image again.')
+        bytes = Buffer.from(
+          item.data.buffer,
+          item.data.byteOffset,
+          item.data.byteLength,
+        )
+      } else {
+        bytes = await files.read(chat.key, id)
+      }
+      total += bytes.length
+      const format = imageFormat(bytes)
+      if (!format || bytes.length > maxImage || total > 2 * maxImage)
+        throw Error('Expected images up to 10 MiB each and 20 MiB total')
+      references.push(
+        'data:image/' + format + ';base64,' + bytes.toString('base64'),
+      )
+    }
+    return { check: verify, references }
+  }
+
   function register(name, description, field, run, optional = {}) {
     ctx.tools.register({
       name,
@@ -75,6 +185,7 @@ export function registerMedia(
           if (
             !id ||
             !task ||
+            task.denied ||
             subject(id) !== chat ||
             chat.task !== task ||
             chat.unavailable ||
@@ -108,23 +219,43 @@ export function registerMedia(
 
   register(
     'exim_generate_image',
-    'Generate one image when a member requests art. Omit private details. Leave model on auto unless a specific model is needed. Do not retry or switch models on failure. Returns a saved chat filename. Use exim_send_file to share it.',
+    'Generate one image when a member requests art. For edits or fusion pass the requested originals in reference_images in order, even if already viewed. Ask if unclear or unavailable. Omit private details. Leave model on auto unless a specific model is needed. Do not retry or switch models on failure. Returns a saved chat filename. Use exim_send_file to share it.',
     'prompt',
-    async (args, chat, check, operationId, exec) => {
+    async (
+      { prompt, model, reference_images },
+      chat,
+      check,
+      operationId,
+      exec,
+    ) => {
+      const resolved = await resolveReferences(
+        reference_images,
+        chat,
+        check,
+        exec.signal,
+      )
       const encoded = await magpieImage(
         options.imageSettingsPath,
-        args,
-        check,
+        { prompt, model, references: resolved.references },
+        resolved.check,
         operationId,
         exec.signal,
       )
-      check()
+      resolved.check()
       const { bytes, format } = decodeImage(encoded)
       const name = 'image-' + randomUUID() + '.' + format
-      await files.write(chat.key, name, bytes, check)
+      await files.write(chat.key, name, bytes, resolved.check)
       return name
     },
     {
+      reference_images: {
+        type: 'array',
+        minItems: 1,
+        maxItems: maxReferences,
+        items: { type: 'string', maxLength: 48 },
+        description:
+          'Only on member request. Ordered chat image IDs like #12.1 (from the message or im_read, requires im_read_image) and/or exact image-… filenames returned by exim_generate_image in this chat. Use exim_file_list if needed. No paths or URLs. Omit for text-only generation.',
+      },
       model: {
         type: 'string',
         minLength: 1,

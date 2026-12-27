@@ -20,6 +20,7 @@ const env = {
   HOME: process.env.HOME,
   DSH_HOME: home,
   EXIM_PORT: String(port),
+  EXIM_IMAGE_SAMPLES: process.env.EXIM_IMAGE_SAMPLES,
   TEST_BOT: '*',
   EXIM_HOST_PACKAGES: process.env.EXIM_HOST_PACKAGES,
 }
@@ -49,6 +50,7 @@ fs.writeFileSync(
   JSON.stringify({
     baseUrl: 'http://127.0.0.1:' + port + '/v1/',
     apiKey: 'fixture-reader',
+    mcpEnabled: true,
   }),
 )
 const bili = process.env.EXIM_BILI_DIR
@@ -60,6 +62,7 @@ const fixturePatch = `
 - id: dsh-exim
   config:
     storageDir: !!js dshHomePath('dsh-exim')
+    imageSettingsPath: ${JSON.stringify(process.env.EXIM_LIVE_IMAGE_SETTINGS ?? geminiSettingsPath)}
     geminiSettingsPath: ${JSON.stringify(geminiSettingsPath)}
     geminiModel: agy-cli/gemini-fixture
 ${bili ? fs.readFileSync(join(root, 'src/bili/cordis.patch.yml'), 'utf8') : ''}
@@ -72,8 +75,8 @@ ${bili ? fs.readFileSync(join(root, 'src/bili/cordis.patch.yml'), 'utf8') : ''}
 - insert:
     - {id: fixture, name: ./fixture.mjs, isolate: {http: im}}
 `
-async function until(fn) {
-  for (let i = 0; i < 120; i++) {
+async function until(fn, attempts = 120) {
+  for (let i = 0; i < attempts; i++) {
     const result = await fn()
     if (result) return result
     await wait(150)
@@ -282,6 +285,40 @@ try {
     },
   })
   await api({ action: 'bind', key })
+  // The live opt-in makes exactly two billable calls on the isolated QQ loopback.
+  await api({
+    action: 'settings',
+    key,
+    values: {
+      receiveEnabled: false,
+      tools: ['im_read_image', 'exim_generate_image'],
+    },
+  })
+  assert.deepEqual((await subject()).current.imageReferences, {
+    max: 4,
+    message: true,
+  })
+  for (const picture of [1, 2]) {
+    const before = (await fixture('sent')).length
+    await fixture(
+      'inject?' +
+        new URLSearchParams({
+          picture,
+          text: 'reference probe ' + picture,
+          sender: 'member',
+        }),
+    )
+    const reply = await until(
+      async () => {
+        const sent = await fixture('sent')
+        return sent.length > before && !(await subject()).task && sent.at(-1)
+      },
+      process.env.EXIM_LIVE_IMAGE_SETTINGS ? 1600 : 120,
+    )
+    assert.match(reply, /^reference saved image-/)
+    console.log('QQ reference probe', picture, reply)
+  }
+  await api({ action: 'settings', key, values: {} })
   const ordinary = (text) =>
     fixture(
       'inject?' +
@@ -445,6 +482,10 @@ try {
   })
   assert.deepEqual(cached(), [])
   assert.equal((await subject()).current.imageModel, 'Magpie MCP')
+  assert.deepEqual((await subject()).current.imageReferences, {
+    max: 4,
+    message: false,
+  })
   await api({ action: 'settings', key, values: { tools: [] } })
   assert.equal((await subject()).current.imageModel, undefined)
   await checkGrants(original.id, [])

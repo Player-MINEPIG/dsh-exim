@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -38,6 +39,17 @@ export async function apply(ctx) {
     }),
   )
   const sent = []
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+  const sample = (index) =>
+    process.env.EXIM_IMAGE_SAMPLES
+      ? readFileSync(
+          join(process.env.EXIM_IMAGE_SAMPLES, index + '.png'),
+        ).toString('base64')
+      : png
+  let previousImage
+  const requestedImages = new Set()
+
   const wav = Buffer.from('RIFF0000WAVEfmt fixture').toString('base64')
   const mp4 = Buffer.from('0000ftypisom fixture').toString('base64')
   // Workspace integrations can register directly on an Agent. These tools
@@ -98,6 +110,43 @@ export async function apply(ctx) {
           })
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
+        } else if (input.includes('reference probe')) {
+          const last = JSON.stringify(options.messages.at(-1))
+          const id = input.match(/\[image (#\d+\.\d+)\]/)?.[1]
+          const fusion = input.includes('reference probe 2')
+          if (id && !requestedImages.has(id) && (!fusion || previousImage)) {
+            requestedImages.add(id)
+            const call = {
+              type: 'tool-call',
+              id: crypto.randomUUID(),
+              name: 'exim_generate_image',
+              arguments: JSON.stringify({
+                prompt: fusion
+                  ? 'Create one studio photograph of two enamel pins side by side on a linen cloth. On the left reproduce the symbol from reference 1, on the right use the pin in reference 2. Preserve the two distinct shapes and their original colors exactly. No letters.'
+                  : 'Turn the exact symbol in this image into a glossy enamel pin with a gold edge on white. Keep the geometry, colors and markings. No letters.',
+                reference_images: fusion ? [id, previousImage] : [id],
+              }),
+            }
+            yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+            yield {
+              type: 'tool-call-delta',
+              index: 0,
+              id: call.id,
+              name: call.name,
+              argumentsDelta: call.arguments,
+            }
+            yield { type: 'block-end', index: 0, block: call }
+            yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          const saved = last.match(
+            /image-[a-f0-9-]{36}\.(?:png|jpeg|webp|gif)/,
+          )?.[0]
+          if (saved) previousImage = saved
+          text = saved
+            ? 'reference saved ' + saved
+            : 'reference failed ' + last.slice(0, 300)
         } else if (input.includes('QQ 语音转写测试')) {
           const last = JSON.stringify(options.messages.at(-1))
           const followup =
@@ -263,6 +312,28 @@ export async function apply(ctx) {
             }),
           )
         }
+        if (url.pathname === '/mcp/magpie/hub') {
+          let body = ''
+          for await (const chunk of req) body += chunk
+          const { id, params } = JSON.parse(body)
+          const { prompt, reference_images: images } = params.arguments
+          const expected = prompt.includes('two enamel pins') ? 2 : 1
+          if (
+            params.name !== 'magpie-image__generate_image' ||
+            images?.length !== expected ||
+            !images.every((x) => x === 'data:image/png;base64,' + png)
+          )
+            throw Error('Wrong references')
+          return res.end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [{ type: 'image', data: png, mimeType: 'image/png' }],
+              },
+            }),
+          )
+        }
         if (url.pathname === '/grants') {
           const current = ctx.im.sessions
             .list({ owner: 'dsh-exim' })
@@ -391,6 +462,16 @@ export async function apply(ctx) {
               ark_data: JSON.parse(url.searchParams.get('ark') ?? 'null'),
             },
           }
+          if (url.searchParams.has('picture'))
+            frame.d.attachments = [
+              {
+                content_type: 'image/png',
+                filename: 'sample.png',
+                url:
+                  'data:image/png;base64,' +
+                  sample(url.searchParams.get('picture') === '2' ? 2 : 1),
+              },
+            ]
           if (url.searchParams.has('clip'))
             frame.d.attachments = [
               {
