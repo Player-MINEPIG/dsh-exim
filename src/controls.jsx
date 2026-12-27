@@ -118,7 +118,7 @@ export const toolNames = {
   exim_file_write: ['保存笔记', '创建或覆盖本聊天的文本文件'],
   exim_generate_image: [
     '生成图片',
-    'Gemini 默认用 Nano Banana，GPT 默认用 GPT Image。可按次指定，生成后保存在本聊天',
+    '默认使用 Magpie 的生图模型，可按次指定。图片保存在本聊天',
   ],
   exim_send_file: ['发送附件', '将本聊天保存的图片或文件发到本聊天'],
   im_history: ['查阅聊天记录', '按时间查看本聊天的消息'],

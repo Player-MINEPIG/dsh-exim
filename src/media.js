@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { gatewayJson, gatewaySettings } from './gateway.js'
+import { magpieImage } from './magpie-image.js'
 import { allowed } from './settings.js'
 
 const maxImage = 10 * 1024 * 1024
@@ -13,11 +13,12 @@ function imageFormat(data) {
   if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'webp'
 }
 
-async function decodeImage(response) {
-  const { data } = await gatewayJson(response, 15 * 1024 * 1024)
-  const encoded = data?.[0]?.b64_json
-  if (!Array.isArray(data) || data.length !== 1 || typeof encoded !== 'string')
-    throw Error()
+function decodeImage(encoded) {
+  if (
+    typeof encoded !== 'string' ||
+    encoded.length > 4 * Math.ceil(maxImage / 3)
+  )
+    throw Error('Invalid image response. Do not retry automatically.')
   const bytes = Buffer.from(encoded, 'base64')
   const format = imageFormat(bytes)
   if (
@@ -25,44 +26,8 @@ async function decodeImage(response) {
     bytes.length > maxImage ||
     bytes.toString('base64') !== encoded
   )
-    throw Error()
+    throw Error('Invalid image response. Do not retry automatically.')
   return { bytes, format }
-}
-
-async function generate(gateway, model, prompt, signal, operationId) {
-  let response
-  try {
-    response = await fetch(gateway.url, {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        Authorization: 'Bearer ' + gateway.apiKey,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': operationId,
-      },
-      body: JSON.stringify({
-        model,
-        prompt,
-        n: 1,
-        size: '1024x1024',
-        quality: 'medium',
-        response_format: 'b64_json',
-      }),
-      signal: AbortSignal.any([
-        AbortSignal.timeout(210000),
-        ...(signal ? [signal] : []),
-      ]),
-    })
-    if (response.ok) return await decodeImage(response)
-    await response.body?.cancel()
-  } catch {
-    throw Error('Image generation outcome unknown. Do not retry automatically.')
-  }
-  throw Error(
-    'Image gateway returned HTTP ' +
-      response.status +
-      '. Do not retry automatically.',
-  )
 }
 
 function attachment(name, bytes) {
@@ -83,18 +48,6 @@ export function registerMedia(
   config,
   options = {},
 ) {
-  const gpt = options.imageModel || 'gpt-image-2.6'
-  const banana = options.nanoBananaModel || 'gemini-3.1-flash-image'
-  const models = new Map([
-    [gpt, gpt],
-    [banana, banana],
-    ['gpt-image', gpt],
-    ['nano-banana', banana],
-  ])
-  function defaultImageModel(sessionModel) {
-    return /(?:^|[/:])gemini(?:$|[-_.:])/i.test(sessionModel) ? banana : gpt
-  }
-
   function register(name, description, field, run, optional = {}) {
     ctx.tools.register({
       name,
@@ -157,27 +110,16 @@ export function registerMedia(
     'exim_generate_image',
     'Generate one image when a member requests art. Omit private details. Leave model on auto unless a specific model is needed. Do not retry or switch models on failure. Returns a saved chat filename. Use exim_send_file to share it.',
     'prompt',
-    async ({ prompt, model = 'auto' }, chat, check, operationId, exec) => {
-      if (model === 'auto') {
-        const route = exec.agent.model?.current() ?? chat.active.composition
-        model = defaultImageModel(route?.model)
-      }
-      if (!models.has(model)) throw Error('Unsupported image model')
-      const gateway = await gatewaySettings(
+    async (args, chat, check, operationId, exec) => {
+      const encoded = await magpieImage(
         options.imageSettingsPath,
-        'Image generation',
-      )
-      gateway.url.pathname =
-        gateway.url.pathname.replace(/\/+$/, '') + '/images/generations'
-      check()
-      const { bytes, format } = await generate(
-        gateway,
-        models.get(model),
-        prompt,
-        exec.signal,
+        args,
+        check,
         operationId,
+        exec.signal,
       )
       check()
+      const { bytes, format } = decodeImage(encoded)
       const name = 'image-' + randomUUID() + '.' + format
       await files.write(chat.key, name, bytes, check)
       return name
@@ -185,8 +127,10 @@ export function registerMedia(
     {
       model: {
         type: 'string',
-        enum: ['auto', ...models.keys()],
-        description: `Auto follows the current session. Gemini uses Nano Banana (${banana}), other models use GPT Image (${gpt}). Override for this call only.`,
+        minLength: 1,
+        maxLength: 200,
+        description:
+          'Omit or use auto for the Magpie image default. Only when requested, select a Magpie provider/model ID or an unambiguous alias (nano-banana or gpt-image) for this image.',
       },
     },
   )
@@ -217,5 +161,4 @@ export function registerMedia(
         : 'Delivery ' + result.status + '. Do not retry automatically.'
     },
   )
-  return { defaultImageModel }
 }

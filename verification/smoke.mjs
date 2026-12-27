@@ -444,7 +444,7 @@ try {
     values: { tools: ['exim_generate_image'] },
   })
   assert.deepEqual(cached(), [])
-  assert.equal((await subject()).current.imageModel, 'gpt-image-2.6')
+  assert.equal((await subject()).current.imageModel, 'Magpie MCP')
   await api({ action: 'settings', key, values: { tools: [] } })
   assert.equal((await subject()).current.imageModel, undefined)
   await checkGrants(original.id, [])

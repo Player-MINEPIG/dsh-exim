@@ -37,8 +37,6 @@ export async function apply(
   {
     storageDir,
     imageSettingsPath,
-    imageModel,
-    nanoBananaModel,
     geminiSettingsPath,
     geminiModel,
   },
@@ -62,13 +60,13 @@ export async function apply(
   const io = host(ctx, state)
   const router = new Router(state, io, save)
   const files = registerFiles(ctx, storageDir, io.subject)
-  const media = registerMedia(
+  registerMedia(
     ctx,
     files,
     io.subject,
     io.writable,
     (s) => router.config(s),
-    { imageSettingsPath, imageModel, nanoBananaModel },
+    { imageSettingsPath },
   )
   const cache = createAttachmentCache(ctx, storageDir, io, router)
   router.attachmentCache = cache
@@ -180,7 +178,7 @@ export async function apply(
   function currentSession(row) {
     const current = io.current(row)
     if (current?.tools.includes('exim_generate_image'))
-      current.imageModel = media.defaultImageModel(current.model)
+      current.imageModel = 'Magpie MCP'
     return current
   }
 
