@@ -68,6 +68,7 @@ async function setup(t, options = {}) {
     JSON.stringify({
       baseUrl: 'https://images.invalid/v1/',
       apiKey: 'fixture-secret',
+      mcpEnabled: true,
     }),
   )
   const chat = {
@@ -119,83 +120,182 @@ async function setup(t, options = {}) {
     chat,
     files,
     ctx,
-    agent: exec.agent,
+    exec,
     tools,
     generate: (args) => tools.exim_generate_image.execute(args, exec),
     send: (args) => tools.exim_send_file.execute(args, exec),
   }
 }
 
-test('image selection follows the live session, including per-call overrides', async (t) => {
-  const { generate, agent, chat, tools, send } = await setup(t)
-  const requests = []
-  t.mock.method(globalThis, 'fetch', async (_, request) => {
-    requests.push(JSON.parse(request.body).model)
-    return Response.json({ data: [{ b64_json: png }] })
+const image = { type: 'image', data: png, mimeType: 'image/png' }
+const complete = {
+  content: [{ type: 'text', text: 'https://private.invalid/image' }, image],
+}
+const generateTool = 'magpie-image__generate_image'
+const resultTool = 'magpie-image__generation_result'
+function catalog(...models) {
+  return {
+    tools: [
+      {
+        name: generateTool,
+        inputSchema: { properties: { model: { enum: models } } },
+      },
+    ],
+  }
+}
+function pending(id) {
+  return {
+    _meta: { 'usemagpie.ai/pending': true },
+    content: [
+      {
+        type: 'text',
+        text:
+          'call generation_result with id "' +
+          id +
+          '" to wait for it and get it.',
+      },
+    ],
+  }
+}
+function mockHub(t, respond = () => complete) {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, request) => {
+    const body = JSON.parse(request.body)
+    calls.push({ url, request, ...body })
+    const result = await respond(body)
+    if (result instanceof Response) return result
+    return Response.json({ jsonrpc: '2.0', id: body.id, result })
   })
-  chat.active.composition = { model: 'group/gpt-ds-eco' }
-  let current
-  agent.model = { current: () => current }
+  return calls
+}
+
+test('Magpie chooses the default across session changes and after one-call overrides', async (t) => {
+  const { generate, exec, tools, send } = await setup(t)
+  const gpt = 'codex/gpt-image-2'
+  const banana = 'agy-cli/gemini-3.1-flash-image'
+  let models = [gpt, banana]
+  const calls = mockHub(t, (body) =>
+    body.method === 'tools/list' ? catalog(...models) : complete,
+  )
   const prompt = 'a tabby cat'
+  exec.agent.model = { current: () => ({ model: 'agy-cli/gemini-4-neon' }) }
   await generate({ prompt })
-  current = { model: 'agy-cli/gemini-4-neon' }
-  await generate({ prompt })
-  await generate({ prompt, model: 'gpt-image' })
-  await generate({ prompt, model: 'auto' })
-  current = { model: 'codex/gpt-5' }
   await generate({ prompt, model: 'nano-banana' })
-  await generate({ prompt })
-  assert.deepEqual(requests, [
-    'gpt-image-2.6',
-    'gemini-3.1-flash-image',
-    'gpt-image-2.6',
-    'gemini-3.1-flash-image',
-    'gemini-3.1-flash-image',
-    'gpt-image-2.6',
-  ])
-  const schema = tools.exim_generate_image.parameters
-  assert.deepEqual(schema.required, ['prompt'])
-  assert.ok(schema.properties.model.enum.includes('nano-banana'))
+  exec.agent.model = { current: () => ({ model: 'codex/gpt-5' }) }
+  await generate({ prompt, model: 'gpt-image' })
+  await generate({ prompt, model: banana })
+  models = ['other/new-model']
+  await generate({ prompt, model: models[0] })
+  await generate({ prompt, model: 'auto' })
+  const created = calls.filter((c) => c.method === 'tools/call')
+  assert.deepEqual(
+    created.map((c) => c.params.arguments.model),
+    [undefined, banana, gpt, banana, models[0], undefined],
+  )
+  for (const c of [created[0], created.at(-1)])
+    assert.ok(!Object.hasOwn(c.params.arguments, 'model'))
+  assert.deepEqual(tools.exim_generate_image.parameters.required, ['prompt'])
   await assert.rejects(send({ name: 'a.png', model: 'auto' }), /Invalid/)
-  for (const model of ['other', 'constructor', null, {}])
+  models = [gpt, 'other/gpt-image-2']
+  for (const model of ['gpt-image', banana, 'constructor', null, {}])
     await assert.rejects(generate({ prompt, model }), /Unsupported/)
-  assert.equal(requests.length, 6)
+  assert.equal(calls.filter((c) => c.method === 'tools/call').length, 6)
 })
 
-test('configured model IDs are selectable and failure never bills a fallback', async (t) => {
-  const { generate, chat, tools } = await setup(t, {
-    imageModel: 'custom/gpt-image',
-    nanoBananaModel: 'custom/gemini-image',
-  })
-  chat.active.composition = { model: 'Gemini-4' }
-  const requests = []
-  t.mock.method(globalThis, 'fetch', async (_, request) => {
-    requests.push(JSON.parse(request.body).model)
-    return new Response(null, { status: 403 })
-  })
-  const choices = tools.exim_generate_image.parameters.properties.model.enum
-  for (const model of ['auto', 'custom/gpt-image', 'custom/gemini-image']) {
-    assert.ok(choices.includes(model))
-    await assert.rejects(generate({ prompt: 'cat', model }), /403/)
+test('only the original image job can be polled and generation happens once', async (t) => {
+  const { generate, files, chat } = await setup(t)
+  const replies = [
+    { _meta: { 'usemagpie.ai/pending': { id: 'img_abc123' } }, content: [] },
+    pending('img_abc123'),
+    complete,
+  ]
+  const calls = mockHub(t, () => replies.shift())
+  const name = await generate({ prompt: 'cat' })
+  assert.deepEqual(
+    calls.map((c) => c.params.name),
+    [generateTool, resultTool, resultTool],
+  )
+  assert.deepEqual(
+    calls.map((c) => c.id),
+    [1, 2, 3],
+  )
+  for (const c of calls.slice(1)) {
+    assert.deepEqual(c.params.arguments, { id: 'img_abc123' })
+    assert.equal(c.request.headers['Idempotency-Key'], undefined)
+    assert.equal(c.request.signal, calls[0].request.signal)
   }
-  assert.deepEqual(requests, [
-    'custom/gemini-image',
-    'custom/gpt-image',
-    'custom/gemini-image',
-  ])
+  assert.deepEqual(await files.read(chat.key, name), Buffer.from(png, 'base64'))
+  replies.push(pending('img_first'), pending('img_other'))
+  await assert.rejects(generate({ prompt: 'cat' }), /unknown/)
+  assert.equal(calls.length, 5)
+})
+
+test('cancellation and revocation prevent further requests and writes', async (t) => {
+  const { generate, chat, files, exec } = await setup(t)
+  const save = t.mock.method(files, 'write')
+  const controller = new AbortController()
+  exec.signal = controller.signal
+  const calls = mockHub(t, ({ method }) => {
+    if (method === 'tools/list') {
+      chat.active.tools = []
+      return catalog('provider/model')
+    }
+    controller.abort()
+    return pending('img_pending')
+  })
+  await assert.rejects(
+    generate({ prompt: 'cat', model: 'provider/model' }),
+    /permission/,
+  )
+  chat.active.tools = ['exim_generate_image']
+  await assert.rejects(generate({ prompt: 'cat' }), { name: 'AbortError' })
+  assert.equal(calls.length, 2)
+  assert.equal(save.mock.callCount(), 0)
+})
+
+test('disabled MCP and injected parameters cannot start a request', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'exim-disabled-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const imageSettingsPath = join(dir, 'settings.json')
+  await writeFile(
+    imageSettingsPath,
+    JSON.stringify({
+      baseUrl: 'https://invalid.test/v1',
+      apiKey: 'test',
+      mcpEnabled: false,
+    }),
+  )
+  const { generate } = await setup(t, { imageSettingsPath })
+  const calls = mockHub(t)
+  for (const key of ['baseUrl', 'id', 'reference_images', 'name', 'n'])
+    await assert.rejects(
+      generate({ prompt: 'cat', [key]: 'override' }),
+      /Invalid/,
+    )
+  await assert.rejects(generate({ prompt: 'cat' }), /disabled/)
+  assert.equal(calls.length, 0)
 })
 
 test('generation saves bytes in this chat and an explicit send delivers inline through IM', async (t) => {
   const { generate, send, files, calls, chat } = await setup(t)
-  const gateway = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ data: [{ b64_json: png }] }),
-  )
+  const requests = mockHub(t)
   const name = await generate({ prompt: 'a tabby cat' })
-  const [url, request] = gateway.mock.calls[0].arguments
-  assert.equal(url.href, 'https://images.invalid/v1/images/generations')
+  const [{ url, request, method, params }] = requests
+  assert.equal(url.href, 'https://images.invalid/mcp/magpie/hub')
   assert.equal(request.redirect, 'error')
   assert.equal(request.headers.Authorization, 'Bearer fixture-secret')
-  assert.equal(JSON.parse(request.body).prompt, 'a tabby cat')
+  assert.match(request.headers['Idempotency-Key'], /^[a-f0-9]{64}$/)
+  assert.equal(method, 'tools/call')
+  assert.deepEqual(params, {
+    name: generateTool,
+    arguments: {
+      prompt: 'a tabby cat',
+      n: 1,
+      size: '1024x1024',
+      quality: 'medium',
+    },
+  })
+  assert.match(name, /^image-[a-f0-9-]+[.]png$/)
   assert.deepEqual(await files.read(chat.key, name), Buffer.from(png, 'base64'))
   assert.equal(calls.length, 0)
   assert.equal(await send({ name }), 'Sent to this chat')
@@ -234,28 +334,46 @@ test('file delivery rejects paths, foreign files, alternate recipients, expired 
   assert.equal(calls.length, 1)
 })
 
-test('image service refuses endpoint overrides and URL results, hides secrets, and rechecks binding before saving', async (t) => {
+test('malformed results, private links, Hub errors and stale bindings never save or retry', async (t) => {
   const { generate, chat, files } = await setup(t)
   const save = t.mock.method(files, 'write')
-  const gateway = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ data: [{ url: 'http://localhost/private' }] }),
-  )
-  await assert.rejects(
-    generate({ prompt: 'cat', baseUrl: 'https://other.invalid' }),
-  )
-  assert.equal(gateway.mock.callCount(), 0)
-  await assert.rejects(generate({ prompt: 'cat' }), /unknown/)
-  assert.equal(gateway.mock.callCount(), 1)
-  gateway.mock.mockImplementation(
-    async () => new Response('fixture-secret', { status: 401 }),
-  )
-  await assert.rejects(generate({ prompt: 'cat' }), {
-    message: 'Image gateway returned HTTP 401. Do not retry automatically.',
-  })
-  gateway.mock.mockImplementation(async () => {
+  const replies = [
+    { content: [{ type: 'text', text: 'http://localhost/private' }] },
+    { content: [image, image] },
+    { content: [{ ...image, data: 'bad' }] },
+    {
+      isError: true,
+      content: [image, { type: 'text', text: 'fixture-secret' }],
+    },
+    Response.json({
+      jsonrpc: '2.0',
+      id: 1,
+      error: { message: 'fixture-secret' },
+    }),
+    new Response('fixture-secret', { status: 503 }),
+    Response.json({ jsonrpc: '2.0', id: 9, result: complete }),
+  ]
+  const calls = mockHub(t, () => {
+    if (replies.length) return replies.shift()
     chat.active.id = 'new session'
-    return Response.json({ data: [{ b64_json: png }] })
+    return complete
   })
-  await assert.rejects(generate({ prompt: 'cat' }), /permission/)
+  for (const pattern of [
+    /unknown/,
+    /unknown/,
+    /Invalid image/,
+    /failed/,
+    /failed/,
+    /503/,
+    /unknown/,
+    /permission/,
+  ]) {
+    await assert.rejects(generate({ prompt: 'cat' }), (error) => {
+      assert.match(error.message, pattern)
+      assert.doesNotMatch(error.message, /fixture-secret|localhost/)
+      return true
+    })
+  }
+  assert.equal(calls.length, 8)
   assert.equal(save.mock.callCount(), 0)
 })

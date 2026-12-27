@@ -12,9 +12,9 @@
 
 搜索复用官方 Web 服务。网页读取限匿名公网 IPv4、标准端口和同源跳转。检索词、网址和生图提示会发送给对应服务。官方看图工具要求关闭本地和内网媒体源。
 
-在 profile 补丁的 dsh-exim 配置中设置 `imageSettingsPath`，指向含 `baseUrl`、`apiKey` 的服务端 JSON。网关需支持 `images/generations` 的 base64 输出。使用 Magpie 的默认存储位置时可写成 `imageSettingsPath: !!js dshHomePath('storages', 'magpie-connect', 'settings.json')`。如提示生图未配置，请检查该文件是否已迁移。
+在 Magpie 中设置默认生图模型，启用图像 MCP 服务，并在 DSH 的「设置 → Magpie 网关」中开启 MCP Hub。将 profile 补丁中 dsh-exim 的 `imageSettingsPath` 设为 `!!js dshHomePath('storages', 'magpie-connect', 'settings.json')`。ExIM 读取其中的 `baseUrl`、`apiKey` 和 `mcpEnabled`，直接从 Hub 接收图片字节。旧版 `imageModel` 和 `nanoBananaModel` 配置已停用。
 
-勾选「生成图片」后，`exim_generate_image` 按调用时的会话模型选择生图模型。Gemini 使用 `nanoBananaModel`（默认 `gemini-3.1-flash-image`），GPT 和其他模型沿用 `imageModel`（默认 `gpt-image-2.6`）。网关要求供应商前缀时请填写完整型号，例如 `agy-cli/gemini-3.1-flash-image`。Agent 可省略 `model` 或传 `auto`，也可按次指定 `nano-banana`、`gpt-image` 或上述两个已配置的型号。在「当前会话参数与换绑」可查看已授权会话的默认生图型号。群友可以说「这次用 Nano Banana 画一只猫」。失败后不自动重试。生成的图片保存在本聊天，发回群内还需授权 `exim_send_file`。
+勾选「生成图片」即可授权 `exim_generate_image`。「当前会话参数与换绑」显示 Magpie MCP。省略 `model` 或传 `auto` 时使用 Magpie 当时的默认生图模型。要按次指定，可传 Magpie 列出的完整型号，如 `codex/gpt-image-2`。仅有一个匹配型号时也可用 `nano-banana` 或 `gpt-image`。例如，群友可以说「这次用 Nano Banana 画一只猫」。等待生成时只查询原任务，失败后不自动重新生成。图片保存在本聊天，发送还需授权 `exim_send_file`。
 
 使用 Magpie 0.9.1 时，在「设置 → Magpie 网关 → 网页搜索」测试搜索，再勾选「将 DSH 网页搜索切换到 Magpie」，等页面显示已启用。测试只验证网关。勾选会修改整个实例的搜索提供方。群聊仍需单独授权搜索。
 

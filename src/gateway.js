@@ -14,7 +14,7 @@ export async function gatewaySettings(path, service) {
     try {
       const stat = await file.stat()
       if (!stat.isFile() || stat.size > 65536) throw Error()
-      const { baseUrl, apiKey } = JSON.parse(await file.readFile('utf8'))
+      const { baseUrl, apiKey, mcpEnabled } = JSON.parse(await file.readFile('utf8'))
       const url = new URL(baseUrl)
       if (
         !['https:', 'http:'].includes(url.protocol) ||
@@ -26,7 +26,7 @@ export async function gatewaySettings(path, service) {
         !apiKey.trim()
       )
         throw Error()
-      return { url, apiKey }
+      return { url, apiKey, mcpEnabled }
     } finally {
       await file.close()
     }
