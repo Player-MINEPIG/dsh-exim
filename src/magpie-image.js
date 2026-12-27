@@ -35,7 +35,7 @@ function selectModel(tools, requested) {
 // receive MCP image blocks without exposing signed links or general Hub tools.
 export async function magpieImage(
   path,
-  { prompt, model = 'auto' },
+  { prompt, model = 'auto', references },
   check,
   operationId,
   signal,
@@ -86,6 +86,7 @@ export async function magpieImage(
   }
 
   const args = { prompt, n: 1, size: '1024x1024', quality: 'medium' }
+  if (references) args.reference_images = references
   if (model !== 'auto') {
     const { tools } = await rpc('tools/list', {})
     args.model = selectModel(tools, model)

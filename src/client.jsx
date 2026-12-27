@@ -1082,6 +1082,12 @@ function Panel({ open, openBots }) {
                               ...(s.current?.imageModel && {
                                 默认生图模型: s.current.imageModel,
                               }),
+                              ...(s.current?.imageReferences && {
+                                生图参考图: (s.current.imageReferences.message
+                                  ? '本聊天的消息图片和生成图'
+                                  : '仅本聊天的生成图') +
+                                  '，最多 ' + s.current.imageReferences.max + ' 张',
+                              }),
                               授权工具:
                                 s.active.tools
                                   .map((t) => toolNames[t]?.[0] ?? t)
