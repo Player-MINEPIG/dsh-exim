@@ -59,6 +59,7 @@ export async function apply(
   const files = registerFiles(ctx, storageDir, io.subject)
   registerMedia(ctx, files, io.subject, io.writable, (s) => router.config(s), {
     imageSettingsPath,
+    storageDir,
     accepts: io.accepts,
     blocked: (chat, sender) => router.blocked(chat, sender),
   })
