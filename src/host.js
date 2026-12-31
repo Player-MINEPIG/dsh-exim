@@ -7,6 +7,7 @@ import { availableTools, safeTools } from './catalog.js'
 import { checkImages, grants } from './grants.js'
 import { biliTools } from './bili.js'
 import { admission } from './accounts.js'
+import { memberAllows } from './member-access.js'
 import { isBlocked, routes, sameTools } from './settings.js'
 export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
@@ -123,12 +124,22 @@ export function host(ctx, state) {
   })
   ctx.tools.guard((exec) => {
     const id = exec.agent?.session.id
-    if (biliTools.includes(exec.name) && !subject(id))
-      return 'Outside chat tool permissions'
-    if (!id || (!owned(id) && !subject(id))) return
     const s = subject(id)
+    if (!s) {
+      // A historical session can resume from Web after IM retires it.
+      // Keep it read-only even when it no longer has a live IM record.
+      if (
+        biliTools.includes(exec.name) ||
+        (id &&
+          (owned(id) ||
+            Object.values(state.subjects).some((chat) =>
+              chat.history?.some((row) => row.id === id),
+            )))
+      )
+        return 'Outside chat tool permissions'
+      return
+    }
     if (
-      !s ||
       s.unavailable ||
       s.task?.denied ||
       !writable(s.key, s.task?.sender) ||
@@ -137,6 +148,8 @@ export function host(ctx, state) {
       !s.active.tools.includes(exec.name)
     )
       return 'Outside chat tool permissions'
+    if (!memberAllows(im, s, exec.name))
+      return 'Outside member tool permissions'
     if (
       exec.name.startsWith('im_') &&
       exec.arguments.chat &&

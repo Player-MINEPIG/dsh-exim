@@ -446,12 +446,22 @@ export class Router {
         (s.task.sender === sender || (s.task.quotes && owner)) &&
         (s.task.work ? c.workers.includes(sender) : owner && !work)
       ) {
-        await this.io.deliver(s, {
-          id: m.key,
-          mode: 'steer',
-          trigger: m,
-          content: m.text,
-        })
+        // The host may execute a tool before deliver resolves. Do not
+        // promote a discussion or an automatic turn to a member grant.
+        const task = s.task
+        const prior = task.memberTrigger
+        if (prior && task.sender === sender) task.memberTrigger = m.key
+        try {
+          await this.io.deliver(s, {
+            id: m.key,
+            mode: 'steer',
+            trigger: m,
+            content: m.text,
+          })
+        } catch (error) {
+          if (prior) task.memberTrigger = prior
+          throw error
+        }
         if (listening) {
           this.wake(s, c, sender, false)
           s.task.sender = sender
@@ -609,7 +619,17 @@ export class Router {
     ].join('\n')
     await this.startTurn(
       s,
-      { ...task, sender: m?.sender.id, id, trigger: m?.key },
+      {
+        ...task,
+        sender: m?.sender.id,
+        id,
+        trigger: m?.key,
+        ...(!task.auto &&
+          m?.addressed &&
+          !m.expired &&
+          task.sender === m.sender.id &&
+          m.chat?.key === s.key && { memberTrigger: m.key }),
+      },
       {
         mode,
         content,
@@ -646,6 +666,18 @@ export class Router {
               sender: { id: q.sender },
               expired: true,
             })
+      if (
+        m &&
+        (m.key !== q.key ||
+          m.sender.id !== q.sender ||
+          m.sender.self ||
+          (!m.expired && m.chat?.key !== s.key))
+      ) {
+        s.queue.shift()
+        s.error = '排队消息来源与原请求不符，已跳过'
+        this.save()
+        continue
+      }
       if (m)
         await this.dispatch(
           s,

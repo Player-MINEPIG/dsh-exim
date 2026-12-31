@@ -10,6 +10,7 @@ import {
   ruleTemplate,
 } from './accounts.js'
 import fs from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import path from 'node:path'
 import { Router } from './router.js'
 import { registerFiles } from './files.js'
@@ -276,6 +277,17 @@ export async function apply(
         throw Error('机器人标识无效')
       if (scope === 'subject' && !Object.hasOwn(state.subjects, key))
         throw Error('主体不存在')
+      if (scope === 'subject' && values && typeof values === 'object') {
+        const current = state.subjects[key].overrides.toolMembers
+        if (!Object.hasOwn(values, 'toolMembers')) {
+          // Older clients must not remove or relax an existing policy.
+          if (current) values.toolMembers = current
+        } else if (
+          !isDeepStrictEqual(body.previousToolMembers ?? {}, current ?? {})
+        ) {
+          throw Error('工具成员名单已变化，请放弃修改并刷新后重试')
+        }
+      }
       await checkSettings(ctx, state, scope, key, values)
       return router.serial('bindings', async () => {
         const changes = changesFor(state, scope, key, values)

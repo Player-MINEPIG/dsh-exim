@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
+import { ToolMembers } from './member-access.jsx'
 import { Accounts, DefaultRule } from './accounts.jsx'
 import { Duration, durations, Hours, toolNames } from './controls.jsx'
 import { creation, choices, botOf, sameTools } from './settings.js'
@@ -370,6 +371,7 @@ function Settings({ data, s, bot, run, retention = false }) {
         : data.global
   const [section, selectSection] = useState(sections[0])
   const [draft, set] = useState(null)
+  const previousMembers = useRef()
   const values = draft ?? initial
   const parentBot = s ? data.bots?.[botOf(s.key)] : undefined
   const inherited = {
@@ -384,9 +386,11 @@ function Settings({ data, s, bot, run, retention = false }) {
   const session = s?.active?.composition ?? effective
   const scoped = !!(s || bot)
   function update(patch) {
+    if (!draft) previousMembers.current = initial.toolMembers ?? {}
     set({ ...values, ...patch })
   }
   function reset(keys) {
+    if (!draft) previousMembers.current = initial.toolMembers ?? {}
     const next = { ...values }
     for (const k of keys) delete next[k]
     if (keys.includes('judgeProvider')) chooseCustom(null)
@@ -407,6 +411,14 @@ function Settings({ data, s, bot, run, retention = false }) {
         Array.isArray(v) ? v.map((x) => x.trim()).filter(Boolean) : v,
       ]),
     )
+    if (cleaned.toolMembers) {
+      cleaned.toolMembers = Object.fromEntries(
+        Object.entries(cleaned.toolMembers).map(([name, ids]) => [
+          name,
+          ids.map((id) => id.trim()).filter(Boolean),
+        ]),
+      )
+    }
     if (
       !retention &&
       separate &&
@@ -420,6 +432,7 @@ function Settings({ data, s, bot, run, retention = false }) {
         action: retention ? 'retention' : bot ? 'botSettings' : 'settings',
         key: bot ?? s?.key,
         values: cleaned,
+        previousToolMembers: s ? previousMembers.current : undefined,
       })
     ) {
       set(null)
@@ -518,6 +531,17 @@ function Settings({ data, s, bot, run, retention = false }) {
               <div className="ex-grid">
                 <div className="ex-wide ex-auto">{field('auto')}</div>
                 {field('tools')}
+                {s ? (
+                  <ToolMembers
+                    tools={effective.tools}
+                    grants={values.toolMembers ?? {}}
+                    set={(toolMembers) => update({ toolMembers })}
+                  />
+                ) : (
+                  <small className="ex-wide">
+                    通用 MCP 工具还需在具体聊天中设置「工具成员授权」。
+                  </small>
+                )}
                 {field('attachmentCacheHours')}
                 {effective.attachmentCacheHours > 0 &&
                   field('attachmentCacheMiB')}
