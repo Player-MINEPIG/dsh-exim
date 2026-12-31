@@ -1,3 +1,10 @@
+import {
+  sessionsOf,
+  sameOwner,
+  registerContext,
+  contextTool,
+  memberWork,
+} from './member-sessions.js'
 import { reportChat, reportMessage, progress } from './report-chat.js'
 import { boundChat, setChat, workspacePath } from './im-compat.js'
 import { randomUUID } from 'node:crypto'
@@ -17,7 +24,7 @@ export function host(ctx, state) {
   const access = grants(ctx)
   observeMcp(ctx)
   const subject = (id) =>
-    id && Object.values(state.subjects).find((s) => s.active?.id === id)
+    id && sessionsOf(state).find((s) => s.active?.id === id)
   // Drop host UI instructions before Tavern assembles the selected character.
   const hostSections = new Set([
     'harness:identity',
@@ -56,6 +63,11 @@ export function host(ctx, state) {
   const owned = (id) => sessions.of(id)?.owner === 'dsh-exim'
   const writable = (key, sender) =>
     !!admission(ctx, state, im.chat(key), sender)?.writable
+  registerContext(
+    ctx,
+    subject,
+    (s, sender) => isBlocked(state, s, sender) || !writable(s.key, s.member),
+  )
   const canBind = (key) => !!admission(ctx, state, im.chat(key))?.canBind
   // The stdio client discovers tools asynchronously on a cold start. RC1
   // rejects an unknown grant, so wait without weakening the saved allowlist.
@@ -81,7 +93,7 @@ export function host(ctx, state) {
     const record = sessions.of(id)
     const saved =
       subject(id)?.active ??
-      Object.values(state.subjects)
+      sessionsOf(state)
         .flatMap((s) => s.history)
         .find((row) => row.id === id)
     const composition =
@@ -139,13 +151,22 @@ export function host(ctx, state) {
         biliTools.includes(exec.name) ||
         (id &&
           (owned(id) ||
-            Object.values(state.subjects).some((chat) =>
+            sessionsOf(state).some((chat) =>
               chat.history?.some((row) => row.id === id),
             )))
       )
         return 'Outside chat tool permissions'
       return
     }
+    if (exec.name === contextTool && !s.member) return 'Not a member session'
+    if (
+      s.member &&
+      (!memberWork(im, s) ||
+        (exec.name !== contextTool &&
+          (!s.parent.active.tools.includes(exec.name) ||
+            !s.parent.policy.tools.includes(exec.name))))
+    )
+      return 'Outside member session'
     if (
       s.unavailable ||
       s.task?.denied ||
@@ -185,6 +206,7 @@ export function host(ctx, state) {
   })
   return {
     subject,
+    memberWork: (s) => memberWork(im, s),
     updateTools: access.update,
     current(row) {
       const agent = row && ctx.agents.get(row.id)
@@ -197,7 +219,7 @@ export function host(ctx, state) {
       }
     },
     async restrictLive() {
-      for (const s of Object.values(state.subjects)) {
+      for (const s of sessionsOf(state)) {
         for (const row of [...s.history, s.active]) {
           const agent = row && ctx.agents.get(row.id)
           if (agent) await restrictRestored(agent)
@@ -220,10 +242,7 @@ export function host(ctx, state) {
         owner: 'dsh-exim',
         chat: s.key,
       })) {
-        if (
-          candidate.meta?.subject === s.key &&
-          candidate.sessionId !== row?.id
-        )
+        if (sameOwner(s, candidate) && candidate.sessionId !== row?.id)
           await setChat(sessions, candidate.sessionId)
       }
       if (!row) return false
@@ -231,7 +250,7 @@ export function host(ctx, state) {
       if (
         !record ||
         !owned(row.id) ||
-        record.meta?.subject !== s.key ||
+        !sameOwner(s, record) ||
         !(await visible(row, row))
       )
         throw Error('会话已删除或工作区不可访问')
@@ -256,7 +275,7 @@ export function host(ctx, state) {
         (!record ||
           !owned(id) ||
           boundChat(record) !== undefined ||
-          record.meta?.subject !== s.key ||
+          !sameOwner(s, record) ||
           busy(id) ||
           !(await logs.stat(id)))
       )
@@ -282,6 +301,7 @@ export function host(ctx, state) {
           throw Error('请检查预设、提供商和模型')
         await waitForMcp(c.tools)
         const available = availableTools(ctx)
+        if (s.member) available.push(contextTool)
         if (c.tools.some((t) => !available.includes(t)))
           throw Error('当前可用群聊工具为 ' + available.join(', '))
         const tools = c.tools
@@ -299,6 +319,7 @@ export function host(ctx, state) {
           },
           meta: {
             subject: s.key,
+            ...(s.member && { member: s.member }),
             workspace,
             writable: true,
           },

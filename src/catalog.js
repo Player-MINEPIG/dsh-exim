@@ -20,6 +20,7 @@ export const safeTools = [
   'exim_send_file',
   'exim_send_report',
   'exim_history',
+  'exim_group_context',
   'session_event_read',
   'session_event_search',
 ]
@@ -27,7 +28,9 @@ export const safeTools = [
 export function availableTools(ctx) {
   return [
     ...safeTools.filter(
-      (name) => !biliTools.includes(name) || ctx.tools?.get(name),
+      (name) =>
+        name !== 'exim_group_context' &&
+        (!biliTools.includes(name) || ctx.tools?.get(name)),
     ),
     ...managedNames(ctx),
   ]
