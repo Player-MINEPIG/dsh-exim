@@ -653,7 +653,10 @@ test('group override, idle owner, work permissions and direct chats', async () =
     })
   assert.equal(g.delivered.length, 1)
   assert.equal(g.state.subjects['qq:1|dm'].queue.length, 1)
-  assert.match(g.delivered[0].content, /^Platform chat type: private one-to-one chat/)
+  assert.match(
+    g.delivered[0].content,
+    /^Platform chat type: private one-to-one chat/,
+  )
   assert.doesNotMatch(g.sent.at(-1), /@机器人/)
 })
 
@@ -976,4 +979,43 @@ test('the judge must provide a nonempty reason before a proactive join', async (
     assert.equal(f.delivered.length, 0)
     assert.deepEqual(s.pending, ['m1'])
   }
+})
+test('Lark report requests queue individually, acknowledge at dispatch and expire progress timers', async () => {
+  const f = fixture({ workers: ['a'] })
+  const key = 'lark:1|g'
+  const s = await f.receive('bind', 'a', false, key)
+  await f.r.bind(s, 'session')
+  s.active.tools = ['exim_send_report']
+  const seen = []
+  f.io.progress = async (s, phase) =>
+    seen.push([s.task.sender, s.task.trigger, phase])
+  await f.receive('A', 'a', true, key)
+  s.task.work = true
+  await f.receive('B', 'b', true, key)
+  await f.receive('C', 'a', true, key)
+  assert.deepEqual(
+    s.queue.map((q) => q.sender),
+    ['b', 'a'],
+  )
+  assert.match(f.sent[0], /排队第 1 位.*[\s\S]*undo/)
+  assert.match(f.sent[1], /排队第 2 位/)
+  f.io.busy = () => true
+  f.advance(45000)
+  await f.r.tick(s)
+  await f.r.tick(s)
+  f.advance(75000)
+  await f.r.tick(s)
+  f.io.busy = () => false
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.deepEqual(seen, [
+    ['a', 'm2', 'start'],
+    ['a', 'm2', 'waiting'],
+    ['a', 'm2', 'long'],
+    ['b', 'm3', 'start'],
+  ])
+  assert.equal(s.task.trigger, 'm3')
+  await f.finish(s)
+  await f.r.tick(s)
+  assert.equal(s.task.trigger, 'm4')
 })

@@ -1,3 +1,4 @@
+import { preview, reportChat } from './report-chat.js'
 import { reportReceipt } from './report-archive.js'
 import { xlsx } from './report-workbook.js'
 import { currentReport, png as reportPng, csv } from './report.js'
@@ -7,6 +8,7 @@ import { attachments, restrictedDownloads } from './attachments.js'
 import { magpieImage } from './magpie-image.js'
 import { allowed } from './settings.js'
 
+const shown = new WeakMap()
 const maxImage = 10 * 1024 * 1024
 export const maxReferences = 4
 const mediaId = /^#?([1-9]\d{0,14})(?:\.([1-9]\d{0,3}))?$/
@@ -318,6 +320,61 @@ export function registerMedia(
         direct: chat.direct,
         cwd: chat.active.composition?.cwd,
       }
+      const task = chat.task
+      const identity = createHash('sha256')
+        .update(JSON.stringify(report))
+        .digest('hex')
+      let warning = ''
+      if (
+        reportChat(chat) &&
+        format !== 'png' &&
+        shown.get(task) !== identity
+      ) {
+        const display = preview(
+          report,
+          ctx.im.history.get(task.trigger)?.text,
+          reports.length,
+        )
+        const image = await reportPng(display).catch(() => null)
+        const inline = image && image.length <= ctx.im.config.send.maxMediaBytes
+        const summary = [
+          display.title,
+          display.scope + ' · ' + display.date,
+          ...display.kpis.map(([k, v]) => k + '  ' + (v ?? '—')),
+        ].join('\n')
+        verify()
+        const first = await ctx.im
+          .send(
+            chat.key,
+            inline ? attachment('报表预览.png', image) : summary,
+            {
+              session: chat.active.id,
+              operationId: 'exim:preview:' + operationId,
+              quote: task.trigger,
+              signal,
+            },
+          )
+          .catch(() => null)
+        if (first?.status !== 'confirmed')
+          throw Error(
+            'Preview delivery unconfirmed. File not sent. Do not retry automatically.',
+          )
+        if (inline) {
+          const receipt = await reportReceipt(
+            first,
+            options.storageDir,
+            session,
+            display,
+            'png',
+            image,
+            verify,
+          )
+          if (receipt.includes('archive failed'))
+            warning = ' Preview archive failed. Tell the user. Do not resend.'
+        }
+        shown.set(task, identity)
+        verify()
+      }
       const result = await ctx.im
         .send(chat.key, content, {
           session: chat.active.id,
@@ -328,14 +385,18 @@ export function registerMedia(
         .catch(() => {
           throw Error('Delivery unconfirmed. Do not retry automatically.')
         })
-      return reportReceipt(
-        result,
-        options.storageDir,
-        session,
-        reports.length > 1 ? { title: '统计汇总' } : report,
-        format,
-        bytes,
-        verify,
+      if (format === 'png' && result.status === 'confirmed')
+        shown.set(task, identity)
+      return (
+        (await reportReceipt(
+          result,
+          options.storageDir,
+          session,
+          reports.length > 1 ? { title: '统计汇总' } : report,
+          format,
+          bytes,
+          verify,
+        )) + warning
       )
     },
     {

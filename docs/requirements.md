@@ -229,3 +229,9 @@ Pivot comparisons label the category series. Grouped columns support up to four 
 ### Administrator opt-in for report archiving
 
 In report-archive.json under plugin storage, set workspace to the exact canonical workspace path and subjects to an array of permitted full chat keys. Disabled when absent. Pre-create reports under the workspace and restrict access to authorized administrators and the plugin account. Do not expose it to ordinary chats or other local users. Read this policy for each delivery. Archive only platform-confirmed reports under reports/YYYY-MM/DD/ using Beijing time. Names include a group or DM marker, reporting date and random suffix. The model cannot select a path. If local storage fails, acknowledge delivery and do not resend. Administrators manage retention and cleanup. Revocation does not delete previous files.
+
+### Feishu report conversations
+
+- In writable Feishu chats with the report tool enabled, react to the original request at dispatch. Fall back to a quoted receipt if reactions are unavailable. At 45 seconds and two minutes report completed tool calls and recent host activity, without promising an ETA.
+- Queue explicit requests FIFO per chat, including consecutive requests by the same sender. Quote each queued request with its position and undo ID. Commands, member checks and work permissions remain unchanged. A group shares a conversation and does not provide privacy between members.
+- Convert a limited subset of headings, emphasis, bullets and regular tables to message nodes. Confirm a preview or summary before sending the spreadsheet, rechecking source and access. Disclose excerpts and preview the last sheet of a multi-sheet file. Keep the archive policy and never automatically repeat uncertain sends.

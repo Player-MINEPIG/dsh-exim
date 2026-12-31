@@ -118,6 +118,17 @@ export async function apply(
   ctx.on('im/activity', (activity, change) => {
     const s = io.subject(activity.session.sessionId)
     if (!s?.task) return
+    if (
+      change !== 'end' &&
+      s.task.memberTrigger &&
+      s.task.reportStart !== undefined
+    ) {
+      s.task.lastActivity = Date.now()
+      if (change === 'tool')
+        s.task.toolsDone = activity.segments.filter(
+          (x) => x.kind === 'tool' && x.status === 'done',
+        ).length
+    }
     if (change === 'tool')
       router
         .onTool(s, activity.segments.filter((x) => x.kind === 'tool').length)
