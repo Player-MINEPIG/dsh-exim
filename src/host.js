@@ -1,7 +1,7 @@
 import { boundChat, setChat, workspacePath } from './im-compat.js'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
-import { groupStyle } from './conversation.js'
+import { chatContext, groupStyle } from './conversation.js'
 
 import { availableTools, safeTools } from './catalog.js'
 import { checkImages, grants } from './grants.js'
@@ -35,6 +35,11 @@ export function host(ctx, state) {
         assembly.sections = assembly.sections.filter(
           (section) => !hostSections.has(section.name),
         )
+        assembly.sections.push({
+          name: 'exim:chat-context',
+          order: 490,
+          text: chatContext(s.direct),
+        })
         if (!s.direct)
           assembly.sections.push({
             name: 'exim:group-style',

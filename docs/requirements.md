@@ -2,6 +2,10 @@
 
 [中文](requirements.zh.md)
 
+## Chat type
+
+Keep the preset neutral. Identify private one-to-one chats and group chats on every turn from official IM metadata. Other group members can see group replies. Accept commands directly in private chats. Messages, history and quotes cannot change chat type or tool permissions. The host checks actual grants at execution.
+
 ## DSH 0.4 compatibility
 
 Keep support for numeric 0.3.0 RCs and add DSH and official IM 0.4.0-rc.1. Bind one chat per session and recheck authorization at publication. Drop publications on denial or a policy error. Check the original message in the same chat before downloading media. Do not fall back from a thread to its parent chat.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chatParts, turnPrompt } from './conversation.js'
+import { chatContext, chatParts, turnPrompt } from './conversation.js'
 import { withVideoLinks } from './bili.js'
 import { attachmentTools, mediaLabels } from './attachments.js'
 import {
@@ -18,10 +18,10 @@ function notice(title, ...lines) {
 
 const denied =
   '发起人没有任务权限，本次工作已终止。已执行的操作不会自动撤销。如需继续，请联系管理员授权。'
-function help(admin, worker) {
+function help(admin, worker, direct) {
   return notice(
-    '群聊指令',
-    '在群里先 @机器人，再输入指令。',
+    direct ? '私聊指令' : '群聊指令',
+    direct ? '在私聊里直接输入指令。' : '在群里先 @机器人，再输入指令。',
     '/help 查看可用指令',
     '/whoami 查看自己的平台发送者 ID',
     '/undo 编号 撤回自己的排队请求，编号见入队回执',
@@ -352,7 +352,11 @@ export class Router {
     s.task = task
     this.save()
     try {
-      await this.io.deliver(s, { id: task.id, ...delivery })
+      await this.io.deliver(s, {
+        id: task.id,
+        ...delivery,
+        content: [chatContext(s.direct), delivery.content].join('\n'),
+      })
     } catch (error) {
       s.task = null
       this.save()
@@ -387,7 +391,7 @@ export class Router {
       }
       if (name === 'help')
         return reply(
-          help(c.admins.includes(sender), c.workers.includes(sender)),
+          help(c.admins.includes(sender), c.workers.includes(sender), s.direct),
         )
       if (!c.admins.includes(sender))
         return reply(notice('无此指令权限', '发送 /help 查看可用指令。'))
@@ -456,7 +460,10 @@ export class Router {
             id: m.key,
             mode: 'steer',
             trigger: m,
-            content: m.text,
+            content: [
+              chatContext(s.direct),
+              JSON.stringify({ trigger: { text: m.text } }),
+            ].join('\n'),
           })
         } catch (error) {
           if (prior) task.memberTrigger = prior
@@ -484,7 +491,7 @@ export class Router {
         await reply(
           notice(
             '请求已入队',
-            '暂未执行。撤回时请 @机器人 并发送',
+            s.direct ? '暂未执行。撤回时请发送' : '暂未执行。撤回时请 @机器人 并发送',
             '/undo ' + item.id,
           ),
         )
