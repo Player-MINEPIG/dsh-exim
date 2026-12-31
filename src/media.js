@@ -1,3 +1,4 @@
+import { xlsx } from './report-workbook.js'
 import { currentReport, png as reportPng, csv } from './report.js'
 import { readMediaFile } from './im-compat.js'
 import { createHash, randomUUID } from 'node:crypto'
@@ -274,15 +275,42 @@ export function registerMedia(
 
   register(
     'exim_send_report',
-    'Send a verified report to this chat. For a requested chart or report, first call ONE eligible MCP tool that returns a report, then call this tool separately. Set format to png (default for reports) or csv (for spreadsheets). No paths or data. Give a short summary after confirmation. Never retry an uncertain send.',
+    'Send a verified report to this chat. For a requested chart or report, first call ONE eligible MCP tool that returns a report, then call this tool separately. For custom statistics prefer compose_report. Choose xlsx by default for tables and Excel, png for charts, csv only on explicit request. For a multi-sheet XLSX, request each report serially then set sheets to the number of latest reports in this turn (1-6). No paths or data. Give a short summary after confirmation. Never retry an uncertain send.',
     'format',
-    async ({ format }, chat, check, operationId, { signal }) => {
-      if (!['png', 'csv'].includes(format)) throw Error('Choose png or csv')
-      const { report, verify } = await currentReport(ctx, chat, check)
-      const bytes = format === 'png' ? await reportPng(report) : csv(report)
+    async ({ format, sheets = 1 }, chat, check, operationId, { signal }) => {
+      if (
+        !['png', 'xlsx', 'csv'].includes(format) ||
+        !Number.isInteger(sheets) ||
+        sheets < 1 ||
+        sheets > 6 ||
+        (sheets > 1 && format !== 'xlsx')
+      )
+        throw Error('Choose png, xlsx or csv. Only Excel supports 2–6 sheets.')
+      const { report, reports, verify } = await currentReport(
+        ctx,
+        chat,
+        check,
+        sheets,
+      )
+      const bytes =
+        format === 'png'
+          ? await reportPng(report)
+          : format === 'xlsx'
+            ? xlsx(reports)
+            : csv(report)
       if (bytes.length > ctx.im.config.send.maxMediaBytes)
         throw Error('Report too large')
-      const content = attachment('report-' + report.date + '.' + format, bytes)
+      const content = attachment(
+        (reports.length > 1
+          ? '统计汇总'
+          : report.title.replace(/[^a-z0-9一-龥]/gi, '').slice(0, 28) ||
+            'report') +
+          '-' +
+          report.date +
+          '.' +
+          format,
+        bytes,
+      )
       verify()
       const result = await ctx.im
         .send(chat.key, content, {
@@ -297,6 +325,10 @@ export function registerMedia(
       return result.status === 'confirmed'
         ? 'Report sent to this chat'
         : 'Delivery unconfirmed. Do not retry automatically.'
+    },
+    {
+      format: { type: 'string', enum: ['xlsx', 'png', 'csv'] },
+      sheets: { type: 'integer', minimum: 1, maximum: 6 },
     },
   )
 
