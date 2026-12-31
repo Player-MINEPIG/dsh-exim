@@ -128,3 +128,19 @@ export const toolNames = {
   session_event_search: ['搜索会话记录', '在可访问的会话中检索内容'],
   session_event_read: ['读取会话原文', '查看可访问的会话事件详情'],
 }
+
+export function ToolLabel({ name, available }) {
+  const [title, detail] = toolNames[name] ?? []
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
+  return (
+    <span>
+      {title ?? mcp?.[2] ?? name}
+      <small>
+        {available
+          ? (detail ?? (mcp && `MCP · ${mcp[1]} · 需在具体聊天授权成员`))
+          : '该工具已不可用，可取消勾选以撤权'}
+      </small>
+      <code>{name}</code>
+    </span>
+  )
+}

@@ -2,6 +2,7 @@ import { checkToolMembers } from './member-access.js'
 import { defaults, botOf, routes, validate } from './settings.js'
 import { biliTools } from './bili.js'
 import { attachmentTools } from './attachments.js'
+import { managedNames } from './mcp.js'
 
 export const safeTools = [
   'im_history',
@@ -23,7 +24,12 @@ export const safeTools = [
 ]
 
 export function availableTools(ctx) {
-  return safeTools.filter((name) => !biliTools.includes(name) || ctx.tools?.get(name))
+  return [
+    ...safeTools.filter(
+      (name) => !biliTools.includes(name) || ctx.tools?.get(name),
+    ),
+    ...managedNames(ctx),
+  ]
 }
 
 export async function models(llm, provider) {

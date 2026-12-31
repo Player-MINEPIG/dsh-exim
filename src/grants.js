@@ -1,5 +1,6 @@
 import { boundChat } from './im-compat.js'
 import { availableTools, safeTools } from './catalog.js'
+import { managedTool } from './mcp.js'
 import { botOf, defaults, sameTools } from './settings.js'
 
 // Only an edit to the controlling layer or an explicit sync can change a
@@ -68,7 +69,13 @@ export function grants(ctx) {
   // serves declarations and execution, and reads the provider on every call.
   async function apply(agent, composition) {
     const allow = composition.restrict.allow
-    if (allow.some((name) => !safeTools.includes(name)))
+    if (
+      allow.some(
+        (name) =>
+          !safeTools.includes(name) &&
+          !managedTool(ctx, name, ctx.tools.get(name)),
+      )
+    )
       throw Error('工具不在群聊允许范围内')
     const lease = await ctx.agentPresets.acquireScope(composition.agentPreset)
     let retained = false
@@ -90,8 +97,10 @@ export function grants(ctx) {
           }
         },
         get(name, scope) {
-          if (scope === agent && allow.includes(name))
-            return root?.get(name, lease.key)
+          if (scope !== agent || !allow.includes(name)) return
+          const tool = root?.get(name, lease.key)
+          if (safeTools.includes(name) || managedTool(ctx, name, tool))
+            return tool
         },
         getAll(scope) {
           return allow.map((name) => this.get(name, scope)).filter(Boolean)

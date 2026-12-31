@@ -133,3 +133,13 @@ node verification/smoke.mjs /path/to/test-env
 Official adapter tests skip without the second variable. Set `EXIM_STEWARD_MODULE` to the task package’s `dist/channels.js` to include the steward integration. Set `EXIM_PACKAGE` to the installed dsh-exim directory to test a packaged build. The smoke test creates a fresh profile, runs real DSH Web, official IM and QQ decoding with a local model fixture and loopback HTTP transport. It checks management authentication, silent discovery, authorization, queuing, withdrawal, replies, rebinding, summary editing, retention, restart and positive and negative tool calls. Also open the card from the Web sidebar, edit and clear an override, save and open the bound session to inspect its messages. The test directory remains available for inspection.
 
 Owner private chats explicitly bound to the central steward are handled by the task plugin. The route remains separate from ordinary conversations across IM reloads. Unavailable dependencies produce an explicit response without starting an ordinary session. Groups and unbound sources keep their existing rules.
+
+## Grant DSH MCP tools
+
+1. Configure a trusted server in DSH MCP settings with the default `eager` loading mode. Choose a stable unique server name without double or trailing underscores. Once connected, refresh the ExIM tool list.
+2. In the target chat's tool settings, check the server and full ID. Select individual tools, for example `mcp__wj_roster_demo__get_headcount`. Enter the permitted member IDs for that tool in this chat and save. Leave directory tools unchecked for counts-only access. Configure group and direct chats separately.
+3. Check the current session's grants and available tools. Uncheck and save to stop new calls. In-flight requests may finish. Revoke before removing or replacing a server. Restoring a server under the same name reuses saved grants.
+
+The general catalog shows only connected, globally registered tools with verifiable MCP manager ownership. A missing instance or unverifiable definition keeps a tool out. Standalone clients, the on-demand `load_tools` entry and the reserved `exim_bili` namespace stay outside this catalog. Dedicated Bilibili grants still work. Cold start waits up to 30 seconds for selected MCP tools. After a timeout, check the server and restore the session.
+
+Tools can send arguments to a service or change data. Review the server and individual operations before granting access. Keep secrets out of chat configuration. Scope the service credentials and prefer dedicated direct chats for personal records.
