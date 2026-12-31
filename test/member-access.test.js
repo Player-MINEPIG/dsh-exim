@@ -303,3 +303,36 @@ test('expired queue copies, mismatched senders and discussion batches cannot bor
   await f.receive(owner)
   assert.equal(f.allow(), false)
 })
+
+test('Feishu group entry accepts a new human only inside the addressed group', async () => {
+  const f = fixture()
+  const grant = ['@lark-group-members']
+  const msg = await f.receive(other)
+  assert.equal(f.allow(), false)
+  f.s.overrides.toolMembers = { [name]: grant, im_history: grant }
+  assert.equal(f.allow(), true)
+  assert.match(f.run(), /Outside member/)
+  f.s.direct = true
+  assert.equal(f.allow(), false)
+  f.s.direct = false
+  for (const changed of [
+    { sender: { ...msg.sender, isBot: true } },
+    { sender: { ...msg.sender, id: owner } },
+    { chat: { ...msg.chat, key: 'elsewhere' } },
+    { via: 'agent' },
+    { addressed: false },
+  ]) {
+    f.messages.set(msg.key, { ...msg, ...changed })
+    assert.equal(f.allow(), false)
+  }
+  f.messages.set(msg.key, msg)
+  assert.equal(f.allow(), true)
+  f.s.overrides.toolMembers[name] = []
+  assert.equal(f.allow(), false)
+  for (const sender of ['bot', 'cli_123', '@lark-group-members']) {
+    const t = fixture()
+    t.s.overrides.toolMembers[name] = grant
+    await t.receive(sender)
+    assert.equal(t.allow(), false)
+  }
+})

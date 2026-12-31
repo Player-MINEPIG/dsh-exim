@@ -176,6 +176,8 @@ Proactive replies use the selected message sender. Bot-initiated topics have no 
 
 Each group and direct chat owns its own lists of platform sender IDs. Generic MCP tools require explicit grants. A missing or empty list denies everyone. Existing built-in and dedicated Bilibili tools retain their original access unless a list is set. Member lists can only narrow the chat’s tools. Commands, work privileges and identity claims in message text cannot grant access.
 
+For a generic MCP tool in a Feishu group, the explicit entry `@lark-group-members` accepts human senders who address the bot in that group. It never enables direct messages. New members may use it in the group. Removed members cannot send new requests there. It grants no administrative privileges and remains subject to connector and chat rules.
+
 Check the official IM session, actual delivery, stored message and platform sender before every restricted call. Reject calls without a verified trigger, including wrong senders, cross-chat requests, expired messages, proactive turns and background reception. Queue other members’ requests separately and check their own permissions. Revocation stops new calls. Work already in progress may continue. These controls do not separate group messages, history or shared conversation context.
 
 ## Management interface

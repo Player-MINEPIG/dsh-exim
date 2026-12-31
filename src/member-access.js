@@ -43,7 +43,6 @@ export function memberAllows(im, s, name) {
     task.opening ||
     task.quotes ||
     !task.sender ||
-    !ids.includes(task.sender) ||
     !active?.writable ||
     !active.tools.includes(name)
   )
@@ -67,6 +66,16 @@ export function memberAllows(im, s, name) {
   const receipt = im.sessions.deliveredTo(record.key, task.memberTrigger)
   if (receipt !== undefined && receipt !== active.id) return false
   const chat = im.chat(s.key)
+  const groupGrant =
+    ids.includes('@lark-group-members') &&
+    requiresMembers(name) &&
+    s.direct === false &&
+    chat?.ref?.type === 'group' &&
+    chat.bot?.startsWith('lark:') &&
+    chat.source?.startsWith('im-connector:') &&
+    /^ou_[A-Za-z0-9_-]+$/.test(task.sender)
+  if (!groupGrant && (!ids.includes(task.sender) || task.sender === '@lark-group-members'))
+    return false
   const trigger = im.sessions.trigger(active.id)
   const original = im.history.get(task.memberTrigger)
   const valid = (m) =>
@@ -75,6 +84,7 @@ export function memberAllows(im, s, name) {
     m.addressed === true &&
     m.sender?.self === false &&
     m.sender.id === task.sender &&
+    (!groupGrant || m.sender.isBot !== true) &&
     m.chat?.key === s.key &&
     m.chat.bot === chat.bot &&
     m.chat.source === chat.source &&

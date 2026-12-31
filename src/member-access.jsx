@@ -26,6 +26,7 @@ export function ToolMembers({ tools, grants, set }) {
       <p>
         每行填写一个平台发送者 ID，可用 /whoami 查询。通用 MCP 必须单独授权。
         启用名单后仅处理获准成员的私聊或明确 @，留空禁止所有人调用。
+        飞书群的通用 MCP 可单独填 @lark-group-members，允许群内真人明确 @ 后调用。请先确认该工具适合所有新老群成员。
         群回复和会话历史仍会共享，敏感查询请使用独立私聊。
       </p>
       <div className="ex-grid">
