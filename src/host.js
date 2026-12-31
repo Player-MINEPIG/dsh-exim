@@ -1,3 +1,4 @@
+import { boundChat, setChat, workspacePath } from './im-compat.js'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { groupStyle } from './conversation.js'
@@ -202,7 +203,7 @@ export function host(ctx, state) {
           candidate.meta?.subject === s.key &&
           candidate.sessionId !== row?.id
         )
-          await sessions.bind(candidate.sessionId, [])
+          await setChat(sessions, candidate.sessionId)
       }
       if (!row) return false
       const record = sessions.of(row.id)
@@ -213,9 +214,9 @@ export function host(ctx, state) {
         !(await visible(row, row))
       )
         throw Error('会话已删除或工作区不可访问')
-      if (record.bindings.some((binding) => binding.chat !== s.key))
-        throw Error('绑定冲突')
-      if (!record.bindings.length) await this.attach(s, row)
+      const chat = boundChat(record)
+      if (chat !== undefined && chat !== s.key) throw Error('绑定冲突')
+      if (chat === undefined) await this.attach(s, row)
       await waitForBili(row.tools)
       if (!sameTools(record.composition.restrict.allow, row.tools)) {
         // The local snapshot commits last. Recover interrupted batch saves.
@@ -233,7 +234,7 @@ export function host(ctx, state) {
         id &&
         (!record ||
           !owned(id) ||
-          record.bindings.length ||
+          boundChat(record) !== undefined ||
           record.meta?.subject !== s.key ||
           busy(id) ||
           !(await logs.stat(id)))
@@ -247,7 +248,7 @@ export function host(ctx, state) {
       if (record?.meta.writable === false)
         throw Error('旧会话为只读，请新建会话')
       if (!record) {
-        const cwd = await realpath(space.path)
+        const cwd = await realpath(workspacePath(spaces, space))
         const { agentPreset, provider, model } = c
         if (
           !(await ctx.agentPresets.list()).some(
@@ -266,7 +267,7 @@ export function host(ctx, state) {
         record = await sessions.ensure({
           key: 'exim:' + randomUUID(),
           owner: 'dsh-exim',
-          bindings: [],
+          ...(sessions.setChat ? {} : { bindings: [] }),
           composition: {
             cwd,
             agentPreset,
@@ -319,11 +320,8 @@ export function host(ctx, state) {
         start: Date.now(),
       }
     },
-    attach: (s, row) =>
-      sessions.bind(row.id, [
-        { chat: s.key, home: true, writable: row.writable },
-      ]),
-    detach: (row) => (owned(row.id) ? sessions.bind(row.id, []) : undefined),
+    attach: (s, row) => setChat(sessions, row.id, s.key, row.writable),
+    detach: (row) => (owned(row.id) ? setChat(sessions, row.id) : undefined),
     stop: (s) => sessions.stop(s.active.id),
     deliver: (s, d) =>
       sessions.deliver(s.active.id, {

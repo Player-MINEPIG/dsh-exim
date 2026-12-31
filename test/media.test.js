@@ -42,6 +42,7 @@ test(
         element.attrs.src,
       )
       await uploadResource(bot, ref, 'group:a', {
+        target: { chat: { type: 'group', id: 'group:a' } },
         fetch: createResourceFetcher({}),
         signal: AbortSignal.timeout(1000),
       })

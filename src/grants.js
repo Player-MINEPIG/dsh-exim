@@ -1,3 +1,4 @@
+import { boundChat } from './im-compat.js'
 import { availableTools, safeTools } from './catalog.js'
 import { botOf, defaults, sameTools } from './settings.js'
 
@@ -116,8 +117,7 @@ export function grants(ctx) {
       !record ||
       record.owner !== 'dsh-exim' ||
       record.meta?.subject !== s.key ||
-      record.bindings.length !== 1 ||
-      record.bindings[0].chat !== s.key
+      boundChat(record) !== s.key
     )
       throw Error('会话绑定已变化，请刷新后重试')
     return record

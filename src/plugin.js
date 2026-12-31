@@ -1,3 +1,4 @@
+import { guardPublications, workspacePath } from './im-compat.js'
 import { loadStewardRoute, routeStewardOwner } from './steward-routing.js'
 import { migrate } from './migrate.js'
 import {
@@ -88,14 +89,17 @@ export async function apply(
     },
     { prepend: true },
   )
-  ctx.on('im/before-send', async (out, next) => {
+  guardPublications(ctx, (out) => {
     const ack = out.options.operationId?.startsWith('exim:ack:')
     const s = ack ? state.subjects[out.chat] : io.subject(out.options.session)
     const sender = ack ? io.get(out.options.quote)?.sender.id : s?.task?.sender
-    if (ack && (!s || !sender)) {
-      out.drop = 'Unknown receipt'
-      return
-    }
+    if (ack && (!s || !sender)) return 'Unknown receipt'
+    if (
+      !s &&
+      out.options.session &&
+      ctx.im.sessions.of(out.options.session)?.owner === name
+    )
+      return 'Unbound session'
     if (
       s &&
       (out.chat !== s.key ||
@@ -106,10 +110,8 @@ export async function apply(
           out.options.operationId !== 'exim:result:' + s.task.id) ||
         (!ack && s.task?.auto && !allowed(router.config(s), Date.now())))
     ) {
-      out.drop = 'Chat policy'
-      return
+      return 'Chat policy'
     }
-    await next()
   })
   ctx.on('im/activity', (activity, change) => {
     const s = io.subject(activity.session.sessionId)
@@ -196,9 +198,11 @@ export async function apply(
       ...accounts(ctx, state),
       ruleTemplate: state.ruleTemplate ?? defaultRule,
       retention: { retentionMs, maxRecords },
-      workspaces: ctx.workspaceRegistry
-        .list()
-        .map(({ id, path, title }) => ({ id, path, title })),
+      workspaces: ctx.workspaceRegistry.list().map((space) => ({
+        id: space.id,
+        path: workspacePath(ctx.workspaceRegistry, space),
+        title: space.title,
+      })),
       // Keep the ID lists readable by clients still open during an upgrade.
       presets: presets.map((p) => p.id),
       providers: providers.map((p) => p.id),

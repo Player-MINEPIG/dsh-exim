@@ -1,3 +1,4 @@
+import { readMediaFile } from './im-compat.js'
 import { gatewayJson, gatewaySettings } from './gateway.js'
 
 const readers = {
@@ -260,18 +261,16 @@ export function registerAttachments(
         check(owner)
         const item =
           cached ??
-          (await im.media
-            .readFile(chat.key, id, signal, (message) => {
-              check(message)
-              owner = message
-              return true
-            })
-            .catch(() => {
-              signal.throwIfAborted()
-              throw Error(
-                'Attachment reference missing or inaccessible. Ask for a new message quoting the file.',
-              )
-            }))
+          (await readMediaFile(im, chat.key, id, signal, (message) => {
+            check(message)
+            owner = message
+            return true
+          }).catch(() => {
+            signal.throwIfAborted()
+            throw Error(
+              'Attachment reference missing or inaccessible. Ask for a new message quoting the file.',
+            )
+          }))
         check(owner)
         if (item.skipped === 'too-large' || item.data?.byteLength > limit)
           throw Error(
