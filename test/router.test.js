@@ -534,7 +534,11 @@ test('held messages enter context once with a queued followup, even after expiry
     f.delivered.map((d) => d.mode),
     ['followup', 'steer'],
   )
-  assert.equal(f.delivered[1].content, 'adjust')
+  assert.match(f.delivered[1].content, /^Platform chat type: group chat/)
+  assert.equal(
+    JSON.parse(f.delivered[1].content.split('\n').at(-1)).trigger.text,
+    'adjust',
+  )
   assert.equal(s.queue.length, 1)
   f.advance(11000)
   await f.finish(s)
@@ -649,6 +653,8 @@ test('group override, idle owner, work permissions and direct chats', async () =
     })
   assert.equal(g.delivered.length, 1)
   assert.equal(g.state.subjects['qq:1|dm'].queue.length, 1)
+  assert.match(g.delivered[0].content, /^Platform chat type: private one-to-one chat/)
+  assert.doesNotMatch(g.sent.at(-1), /@机器人/)
 })
 
 test('discussion batches can quote one message, continue the topic or stay silent without another mention', async () => {
