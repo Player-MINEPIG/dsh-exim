@@ -1,3 +1,4 @@
+import { currentReport, png as reportPng, csv } from './report.js'
 import { readMediaFile } from './im-compat.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { attachments, restrictedDownloads } from './attachments.js'
@@ -268,6 +269,34 @@ export function registerMedia(
         description:
           'Omit or use auto for the Magpie image default. Only when requested, select a Magpie provider/model ID or an unambiguous alias (nano-banana or gpt-image) for this image.',
       },
+    },
+  )
+
+  register(
+    'exim_send_report',
+    'Send a verified report to this chat. For a requested chart or report, first call ONE eligible MCP tool that returns a report, then call this tool separately. Set format to png (default for reports) or csv (for spreadsheets). No paths or data. Give a short summary after confirmation. Never retry an uncertain send.',
+    'format',
+    async ({ format }, chat, check, operationId, { signal }) => {
+      if (!['png', 'csv'].includes(format)) throw Error('Choose png or csv')
+      const { report, verify } = await currentReport(ctx, chat, check)
+      const bytes = format === 'png' ? await reportPng(report) : csv(report)
+      if (bytes.length > ctx.im.config.send.maxMediaBytes)
+        throw Error('Report too large')
+      const content = attachment('report-' + report.date + '.' + format, bytes)
+      verify()
+      const result = await ctx.im
+        .send(chat.key, content, {
+          session: chat.active.id,
+          operationId: 'exim:media:' + operationId,
+          quote: chat.task.trigger,
+          signal,
+        })
+        .catch(() => {
+          throw Error('Delivery unconfirmed. Do not retry automatically.')
+        })
+      return result.status === 'confirmed'
+        ? 'Report sent to this chat'
+        : 'Delivery unconfirmed. Do not retry automatically.'
     },
   )
 

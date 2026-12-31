@@ -3,7 +3,10 @@ import { botOf, defaults } from './settings.js'
 
 // Existing curated tools keep their original policy unless explicitly narrowed.
 export function requiresMembers(name) {
-  return name.startsWith('mcp__') && !biliTools.includes(name)
+  return (
+    name === 'exim_send_report' ||
+    (name.startsWith('mcp__') && !biliTools.includes(name))
+  )
 }
 
 export function checkToolMembers(state, scope, key, values, current) {
@@ -74,7 +77,10 @@ export function memberAllows(im, s, name) {
     chat.bot?.startsWith('lark:') &&
     chat.source?.startsWith('im-connector:') &&
     /^ou_[A-Za-z0-9_-]+$/.test(task.sender)
-  if (!groupGrant && (!ids.includes(task.sender) || task.sender === '@lark-group-members'))
+  if (
+    !groupGrant &&
+    (!ids.includes(task.sender) || task.sender === '@lark-group-members')
+  )
     return false
   const trigger = im.sessions.trigger(active.id)
   const original = im.history.get(task.memberTrigger)
