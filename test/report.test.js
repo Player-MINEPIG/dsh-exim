@@ -121,7 +121,7 @@ test('typed Excel rows, safe text and separate sheets', () => {
     ]),
   )
   const first = strFromU8(data['xl/worksheets/sheet1.xml'])
-  assert.match(first, /IFERROR\(D6\/C6,"—"\)/)
+  assert.match(first, /IFERROR\(D6\/C6,"n\.a\."\)/)
   assert.match(first, /<v>0.2<\/v>/)
   assert.match(first, /autoFilter ref="B5:F7"/)
   assert.match(first, /state="frozen"/)
@@ -172,4 +172,23 @@ test('source-derived views, including negative changes and missing values', asyn
     false,
   )
   assert.equal(validReport({ ...custom, rows: [['A', 'bad', 2, 3, 4]] }), false)
+})
+
+test('pivot bars compare all categories on one scale and distinguish zero from missing', () => {
+  const pivot = {
+    ...custom,
+    columns: ['period', 'Company A', 'Company B'],
+    rows: [
+      ['M1', 10, 20],
+      ['M2', null, 0],
+    ],
+    view: { kind: 'bar', dimensions: 1, focus: 1, caption: 'hires' },
+  }
+  const plot = svg(pivot).split('>hires</text>')[1]
+  assert.match(plot, />Company A</)
+  assert.match(plot, />Company B</)
+  assert.match(plot, /height="59" rx="2" fill="#08685F"/)
+  assert.match(plot, /height="118" rx="2" fill="#BB5725"/)
+  assert.match(plot, />—</)
+  assert.match(plot, />0</)
 })
