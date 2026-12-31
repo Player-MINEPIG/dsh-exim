@@ -1,3 +1,4 @@
+import { reportReceipt } from './report-archive.js'
 import { xlsx } from './report-workbook.js'
 import { currentReport, png as reportPng, csv } from './report.js'
 import { readMediaFile } from './im-compat.js'
@@ -312,6 +313,11 @@ export function registerMedia(
         bytes,
       )
       verify()
+      const session = {
+        key: chat.key,
+        direct: chat.direct,
+        cwd: chat.active.composition?.cwd,
+      }
       const result = await ctx.im
         .send(chat.key, content, {
           session: chat.active.id,
@@ -322,9 +328,15 @@ export function registerMedia(
         .catch(() => {
           throw Error('Delivery unconfirmed. Do not retry automatically.')
         })
-      return result.status === 'confirmed'
-        ? 'Report sent to this chat'
-        : 'Delivery unconfirmed. Do not retry automatically.'
+      return reportReceipt(
+        result,
+        options.storageDir,
+        session,
+        reports.length > 1 ? { title: '统计汇总' } : report,
+        format,
+        bytes,
+        verify,
+      )
     },
     {
       format: { type: 'string', enum: ['xlsx', 'png', 'csv'] },
