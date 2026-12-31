@@ -43,6 +43,7 @@ export const defaults = {
   cooldownSeconds: 7200,
   topicMode: 'free',
   topics: [],
+  toolMembers: {},
   admins: [],
   workers: [],
   blocked: [],
@@ -70,6 +71,25 @@ export function validate(values) {
   )
     throw Error('请勿重复授权同一个工具')
   for (const [key, value] of Object.entries(values)) {
+    if (key === 'toolMembers') {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        throw Error('工具成员名单格式无效')
+      for (const [name, ids] of Object.entries(value)) {
+        if (
+          !name ||
+          Object.hasOwn(Object.prototype, name) ||
+          !Array.isArray(ids) ||
+          new Set(ids).size !== ids.length ||
+          ids.some(
+            (id) => typeof id !== 'string' || !id || /[\s*\x00-\x1f]/.test(id),
+          )
+        )
+          throw Error(
+            '请为工具填写不重复的平台发送者 ID，每行一个，不支持通配符',
+          )
+      }
+      continue
+    }
     const base = defaults[key]
     if (
       !Object.hasOwn(defaults, key) ||

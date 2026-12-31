@@ -168,6 +168,12 @@ Configure two independent grants per bot, with per-chat overrides for each list.
 
 Proactive replies use the selected message sender. Bot-initiated topics have no member requester. At the tool threshold, if the requester lacks work access, send one steering prompt to end the task and deny further tool calls. Ask the host to stop if delivery fails or the task is still running after 30 seconds. On completion, send the permission explanation where allowed and discard the original result. Operations already started may still take effect.
 
+### Member permissions for individual tools
+
+Each group and direct chat owns its own lists of platform sender IDs. Generic MCP tools require explicit grants. A missing or empty list denies everyone. Existing built-in and dedicated Bilibili tools retain their original access unless a list is set. Member lists can only narrow the chat’s tools. Commands, work privileges and identity claims in message text cannot grant access.
+
+Check the official IM session, actual delivery, stored message and platform sender before every restricted call. Reject calls without a verified trigger, including wrong senders, cross-chat requests, expired messages, proactive turns and background reception. Queue other members’ requests separately and check their own permissions. Revocation stops new calls. Work already in progress may continue. These controls do not separate group messages, history or shared conversation context.
+
 ## Management interface
 
 The official bot service owns QQ and Feishu accounts, credentials, activation, connection status and baseline allowlists. Bot settings automatically lists accounts and links to official management. The plugin edits only the official chat and member allowlists through that service, preserves send permission and Agent configuration and rejects stale edits. Manage credentials exclusively in the official UI. Store group rules, bindings, models, permissions and participation policies in the plugin.

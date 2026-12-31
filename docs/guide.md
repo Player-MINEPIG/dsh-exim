@@ -90,6 +90,14 @@ Manage accounts in official Bots. Under 群聊机器人 → 机器人配置 sele
 - New rules go first. Drag or click a number to reorder and press Esc to cancel. Wait for tasks and queues to finish before editing. Confirmed changes take effect without reloading official IM. Shared rules affect other bots. Deleting a rule may expose a later match. Either layer can prevent execution and acknowledgments. Proactive turns without a sender require all reachable rules in the chat to permit sending.
 - Set models, permissions and participation under 机器人策略. Subject overrides take precedence over bot settings, global settings and built-in defaults, in that order. Clear an override to inherit again. Creation parameters affect new sessions only.
 
+## Member permissions for tools
+
+1. Mention the bot with `/whoami` in the target group, or send it in a direct chat. Use the platform sender ID returned by this bot.
+2. Open the chat in Chat management → Chat settings → Session settings. Select the tools, expand Member permissions for tools, then enter sender IDs for each tool, one per line. Generic MCP tools require explicit grants here. For existing tools, select the option to restrict members.
+3. Save the policy. An empty restricted list denies everyone. Lists survive deselection, so review them before re-enabling a tool. Configure groups and direct chats separately. Work mode still requires a work grant when the task reaches its tool threshold.
+
+Only direct requests and explicit mentions confirmed by official IM qualify. IDs from message text, quotes and tool arguments have no authority. Background reception, proactive turns and queued requests with expired messages cannot use restricted tools. Replies and session history are shared within each chat. Use a separate direct chat for sensitive tools and enforce data scope in the business service.
+
 ## In the group
 
 Under 任务与成员 enter one platform sender ID per line. Command access enables management. Work access allows chat to enter work mode. Starting `/work task` requires both. Upgrade copies command grants to work grants once. Manage them independently thereafter. Chats can override either grant list.

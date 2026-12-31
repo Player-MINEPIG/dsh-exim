@@ -1,3 +1,4 @@
+import { checkToolMembers } from './member-access.js'
 import { defaults, botOf, routes, validate } from './settings.js'
 import { biliTools } from './bili.js'
 import { attachmentTools } from './attachments.js'
@@ -54,6 +55,7 @@ export async function checkSettings(ctx, state, scope, key, values) {
       : scope === 'bot'
         ? (state.bots?.[key] ?? {})
         : state.subjects[key].overrides
+  checkToolMembers(state, scope, key, values, current)
   if (
     values.workspace &&
     values.workspace !== current.workspace &&

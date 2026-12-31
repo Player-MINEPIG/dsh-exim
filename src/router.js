@@ -452,6 +452,10 @@ export class Router {
           trigger: m,
           content: m.text,
         })
+        // Only a steer from the same verified sender can continue an
+        // explicit request. Never promote an automatic turn to a grant.
+        if (s.task.memberTrigger && s.task.sender === sender)
+          s.task.memberTrigger = m.key
         if (listening) {
           this.wake(s, c, sender, false)
           s.task.sender = sender
@@ -609,7 +613,17 @@ export class Router {
     ].join('\n')
     await this.startTurn(
       s,
-      { ...task, sender: m?.sender.id, id, trigger: m?.key },
+      {
+        ...task,
+        sender: m?.sender.id,
+        id,
+        trigger: m?.key,
+        ...(!task.auto &&
+          m?.addressed &&
+          !m.expired &&
+          task.sender === m.sender.id &&
+          m.chat?.key === s.key && { memberTrigger: m.key }),
+      },
       {
         mode,
         content,
@@ -646,6 +660,18 @@ export class Router {
               sender: { id: q.sender },
               expired: true,
             })
+      if (
+        m &&
+        (m.key !== q.key ||
+          m.sender.id !== q.sender ||
+          m.sender.self ||
+          (!m.expired && m.chat?.key !== s.key))
+      ) {
+        s.queue.shift()
+        s.error = '排队消息来源与原请求不符，已跳过'
+        this.save()
+        continue
+      }
       if (m)
         await this.dispatch(
           s,
