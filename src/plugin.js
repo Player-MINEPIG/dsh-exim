@@ -1,3 +1,9 @@
+import {
+  loadSessions,
+  members,
+  sessionsOf,
+  validLane,
+} from './member-sessions.js'
 import { guardPublications, workspacePath } from './im-compat.js'
 import { loadStewardRoute, routeStewardOwner } from './steward-routing.js'
 import { migrate } from './migrate.js'
@@ -46,6 +52,7 @@ export async function apply(
     : { global: {}, subjects: {} }
   migrate(state)
   initAccounts(ctx.im, state)
+  loadSessions(state, storageDir)
   function save() {
     fs.writeFileSync(file + '.tmp', JSON.stringify(state), {
       mode: 0o600,
@@ -104,7 +111,8 @@ export async function apply(
       return 'Unbound session'
     if (
       s &&
-      (out.chat !== s.key ||
+      ((s.member && (!validLane(s) || sender !== s.member)) ||
+        out.chat !== s.key ||
         (s.active && !s.active.writable) ||
         router.blocked(s, sender) ||
         (!ack &&
@@ -139,7 +147,7 @@ export async function apply(
         .catch(() => failed(s))
   })
   // Restore through IM before a Web client can choose its default composition.
-  for (const s of subjects()) {
+  for (const s of sessionsOf(state)) {
     router.serial(s.key, async () => {
       try {
         const admitted = await io.restore(s)
@@ -232,9 +240,11 @@ export async function apply(
           receivingUntil: router.receivingUntil(s),
           receivingCount: s.receiving?.length ?? 0,
           pendingCount: router.messages(s).length,
-          task: s.task,
-          error: s.error,
-          queue: s.queue.map(({ id, sender }) => ({ id, sender })),
+          task: s.task ?? members(s).find((r) => r.task)?.task,
+          error: s.error ?? members(s).find((r) => r.error)?.error,
+          queue: [...s.queue, ...members(s).flatMap((r) => r.queue)].map(
+            ({ id, sender }) => ({ id, sender }),
+          ),
           overrides: s.overrides,
           history: await io.history(s),
         })),
@@ -257,7 +267,7 @@ export async function apply(
     }
     if (accountActions.includes(action)) {
       if (
-        subjects().some(
+        sessionsOf(state).some(
           (s) => s.task || s.queue.length || io.busy(s.active?.id),
         )
       )

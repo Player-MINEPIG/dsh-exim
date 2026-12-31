@@ -55,6 +55,17 @@ export function memberAllows(im, s, name) {
     record?.owner !== 'dsh-exim' ||
     record.sessionId !== active.id ||
     record.meta?.subject !== s.key ||
+    record.meta?.member !== s.member ||
+    (s.member &&
+      (task.sender !== s.member ||
+        !s.parent?.active?.writable ||
+        s.parent.unavailable ||
+        s.parent.paused ||
+        !s.parent.overrides.toolMembers?.exim_send_report?.includes(
+          '@lark-group-members',
+        ) ||
+        !s.parent.active.tools.includes(name) ||
+        !s.parent.policy?.tools.includes(name))) ||
     record.meta?.writable === false ||
     (record.bindings === undefined
       ? record.chat !== s.key

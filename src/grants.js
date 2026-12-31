@@ -1,3 +1,4 @@
+import { sameOwner } from './member-sessions.js'
 import { boundChat } from './im-compat.js'
 import { availableTools, safeTools } from './catalog.js'
 import { managedTool } from './mcp.js'
@@ -125,7 +126,7 @@ export function grants(ctx) {
     if (
       !record ||
       record.owner !== 'dsh-exim' ||
-      record.meta?.subject !== s.key ||
+      !sameOwner(s, record) ||
       boundChat(record) !== s.key
     )
       throw Error('会话绑定已变化，请刷新后重试')
