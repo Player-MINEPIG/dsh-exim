@@ -446,16 +446,22 @@ export class Router {
         (s.task.sender === sender || (s.task.quotes && owner)) &&
         (s.task.work ? c.workers.includes(sender) : owner && !work)
       ) {
-        await this.io.deliver(s, {
-          id: m.key,
-          mode: 'steer',
-          trigger: m,
-          content: m.text,
-        })
-        // Only a steer from the same verified sender can continue an
-        // explicit request. Never promote an automatic turn to a grant.
-        if (s.task.memberTrigger && s.task.sender === sender)
-          s.task.memberTrigger = m.key
+        // The host may execute a tool before deliver resolves. Do not
+        // promote a discussion or an automatic turn to a member grant.
+        const task = s.task
+        const prior = task.memberTrigger
+        if (prior && task.sender === sender) task.memberTrigger = m.key
+        try {
+          await this.io.deliver(s, {
+            id: m.key,
+            mode: 'steer',
+            trigger: m,
+            content: m.text,
+          })
+        } catch (error) {
+          if (prior) task.memberTrigger = prior
+          throw error
+        }
         if (listening) {
           this.wake(s, c, sender, false)
           s.task.sender = sender

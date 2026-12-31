@@ -58,10 +58,14 @@ export function memberAllows(im, s, name) {
       ? record.chat !== s.key
       : record.bindings?.length !== 1 ||
         record.bindings[0].chat !== s.key ||
-        !record.bindings[0].writable) ||
-    im.sessions.deliveredTo(record.key, task.memberTrigger) !== active.id
+        !record.bindings[0].writable)
   )
     return false
+  // The host starts the agent before it persists the delivery receipt.
+  // A conflicting receipt denies the call. Even during that first step,
+  // require both the live session trigger and the stored platform message.
+  const receipt = im.sessions.deliveredTo(record.key, task.memberTrigger)
+  if (receipt !== undefined && receipt !== active.id) return false
   const chat = im.chat(s.key)
   const trigger = im.sessions.trigger(active.id)
   const original = im.history.get(task.memberTrigger)

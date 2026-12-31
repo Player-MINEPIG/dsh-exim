@@ -171,6 +171,15 @@ test('the first tool call checks the live allowlist even before the work thresho
   assert.equal(g.allow(), false)
 })
 
+test('a pending receipt still requires the live trigger and stored message', async () => {
+  const f = fixture()
+  await f.receive()
+  f.deliveries.clear()
+  assert.equal(f.allow(), true)
+  f.messages.clear()
+  assert.equal(f.allow(), false)
+})
+
 test('both host versions require an unambiguous current delivery and binding', async () => {
   for (const mutation of [
     (f) => {
