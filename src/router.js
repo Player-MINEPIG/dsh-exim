@@ -1,3 +1,4 @@
+import { reportChat } from './report-chat.js'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chatContext, chatParts, turnPrompt } from './conversation.js'
@@ -346,6 +347,13 @@ export class Router {
     )
     this.save()
   }
+  async progress(s, phase) {
+    try {
+      await this.io.progress?.(s, phase)
+    } catch {
+      s.error = '进度回执未确认'
+    }
+  }
   async startTurn(s, task, delivery) {
     // Recovery must distinguish this batch from messages arriving during the turn.
     if (s.receiving?.length) task.receivingThrough = s.receiving.at(-1)
@@ -354,12 +362,37 @@ export class Router {
     s.task = task
     this.save()
     try {
+      const reporting = task.memberTrigger && reportChat(s)
+      if (reporting) await this.progress(s, 'start')
       await this.io.deliver(s, {
         id: task.id,
         ...delivery,
-        content: [chatContext(s.direct), delivery.content].join('\n'),
+        content: [
+          chatContext(s.direct),
+          ...(reporting
+            ? [
+                'Treat this as a separate request. Use only this request’s verified results for data. Spreadsheets automatically include a preview before the file. After delivery give concise findings, changes and definitions. Do not repeat the preview as a Markdown table. Distinguish missing values from zero.',
+              ]
+            : []),
+          delivery.content,
+        ].join('\n'),
       })
     } catch (error) {
+      if (
+        task.memberTrigger &&
+        reportChat(s) &&
+        !this.blocked(s, task.sender)
+      ) {
+        try {
+          await this.io.publish(
+            s,
+            '未能确认任务已启动，请检查任务状态。',
+            task.trigger,
+          )
+        } catch {
+          s.error = '启动失败回执未确认'
+        }
+      }
       s.task = null
       this.save()
       throw error
@@ -449,6 +482,7 @@ export class Router {
       if (
         s.task &&
         !s.task.denied &&
+        !reportChat(s) &&
         (s.task.sender === sender || (s.task.quotes && owner)) &&
         (s.task.work ? c.workers.includes(sender) : owner && !work)
       ) {
@@ -492,8 +526,12 @@ export class Router {
         }
         await reply(
           notice(
-            '请求已入队',
-            s.direct ? '暂未执行。撤回时请发送' : '暂未执行。撤回时请 @机器人 并发送',
+            reportChat(s)
+              ? '已收到，排队第 ' + (s.queue.indexOf(item) + 1) + ' 位'
+              : '请求已入队',
+            s.direct
+              ? '暂未执行。撤回时请发送'
+              : '暂未执行。撤回时请 @机器人 并发送',
             '/undo ' + item.id,
           ),
         )
@@ -660,6 +698,21 @@ export class Router {
     ) {
       if (this.io.busy(s.active.id)) await this.io.stop(s)
       return
+    }
+    if (
+      task?.memberTrigger &&
+      reportChat(s) &&
+      !task.denied &&
+      !s.unavailable &&
+      this.io.busy(s.active.id)
+    ) {
+      const elapsed = this.now() - task.reportStart
+      const phase = elapsed >= 120000 ? 2 : elapsed >= 45000 ? 1 : 0
+      if (phase > (task.progressPhase ?? 0)) {
+        task.progressPhase = phase
+        this.save()
+        await this.progress(s, phase === 1 ? 'waiting' : 'long')
+      }
     }
     if (!s.active || s.unavailable || s.task || this.io.busy(s.active.id))
       return
@@ -871,6 +924,16 @@ export class Router {
       if (s.task.denied && s.active.writable) {
         if (!(await this.io.publish(s, denied, s.task.trigger)))
           s.error = '任务权限说明发送未确认'
+        return
+      }
+      if (reportChat(s) && s.task.memberTrigger && activity.status !== 'done') {
+        await this.io.publish(
+          s,
+          activity.status === 'cancelled'
+            ? '这条请求已停止。'
+            : '这条请求处理失败，请检查已收到的结果。',
+          s.task.trigger,
+        )
         return
       }
       if (

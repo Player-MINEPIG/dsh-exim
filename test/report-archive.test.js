@@ -35,7 +35,13 @@ async function fixture(t) {
   await mkdir(root, { recursive: true })
   const config = join(dir, 'report-archive.json')
   const enable = () =>
-    writeFile(config, JSON.stringify({ workspace, subjects: ['group', 'dm'] }))
+    writeFile(
+      config,
+      JSON.stringify({
+        workspace,
+        subjects: ['group', 'dm', 'lark:test|group'],
+      }),
+    )
   const chat = { key: 'group', direct: false, cwd: workspace }
   const send = (args = {}, status = 'confirmed', check = () => {}) =>
     reportReceipt(
@@ -98,7 +104,7 @@ test('reject links and never repeat delivery after an archive error', async (t) 
 test('real media tool archives the exact confirmed attachment without accepting a path', async (t) => {
   const { dir, workspace, root, enable } = await fixture(t)
   await enable()
-  const key = 'group',
+  const key = 'lark:test|group',
     id = 'session',
     source = 'mcp__test__summary',
     name = 'exim_send_report'
@@ -208,11 +214,34 @@ test('real media tool archives the exact confirmed attachment without accepting 
   )
   const exec = { agent: { session: { id } }, callId: 'c' }
   await assert.rejects(tool.execute({ format: 'xlsx', path: 'x' }, exec))
-  for (const format of ['xlsx', 'png', 'csv']) {
+  for (const format of ['xlsx', 'csv']) {
     assert.match(await tool.execute({ format }, exec), /and archived/)
     const files = await readdir(root, { recursive: true })
     const file = files.find((f) => f.endsWith('.' + format))
     assert.deepEqual(await readFile(join(root, file)), sent.at(-1))
   }
   assert.equal(sent.length, 3)
+  assert.equal(sent[0].toString('hex', 0, 4), '89504e47')
+  assert.equal(sent[1].toString('hex', 0, 2), '504b')
+  const saved = await readdir(root, { recursive: true })
+  assert.deepEqual(
+    await readFile(
+      join(
+        root,
+        saved.find((x) => x.endsWith('.png')),
+      ),
+    ),
+    sent[0],
+  )
+  chat.task = { ...task }
+  ctx.im.send = async () => ({ status: 'unknown' })
+  await assert.rejects(tool.execute({ format: 'xlsx' }, exec), /File not sent/)
+  ctx.im.send = async () => {
+    chat.active.writable = false
+    return { status: 'confirmed' }
+  }
+  await assert.rejects(
+    tool.execute({ format: 'xlsx' }, exec),
+    /permission denied/,
+  )
 })

@@ -1,3 +1,4 @@
+import { reportChat, reportMessage, progress } from './report-chat.js'
 import { boundChat, setChat, workspacePath } from './im-compat.js'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
@@ -359,15 +360,20 @@ export function host(ctx, state) {
       })
       if (result.status !== 'confirmed') s.error = '指令或队列回执未确认'
     },
+    progress: (s, phase) => progress(im, s, writable, phase),
     async publish(s, text, key, part = 0) {
       if (!writable(s.key, s.task.sender)) return false
-      const result = await im.send(s.key, text, {
-        session: s.active.id,
-        operationId: part
-          ? 'exim:part:' + part + ':' + s.task.id
-          : 'exim:result:' + s.task.id,
-        ...(key && im.history.get(key) && { quote: key }),
-      })
+      const result = await im.send(
+        s.key,
+        reportChat(s) && s.task.memberTrigger ? reportMessage(text) : text,
+        {
+          session: s.active.id,
+          operationId: part
+            ? 'exim:part:' + part + ':' + s.task.id
+            : 'exim:result:' + s.task.id,
+          ...(key && im.history.get(key) && { quote: key }),
+        },
+      )
       return result.status === 'confirmed'
     },
     async judge(c, kind, data) {
