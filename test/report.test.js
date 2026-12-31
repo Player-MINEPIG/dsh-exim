@@ -90,3 +90,86 @@ test('render only escaped values as an image or spreadsheet-safe CSV', async () 
     assert.ok(data.readUInt32BE(16) >= 1300)
   }
 })
+
+import { xlsx } from '../src/report-workbook.js'
+import { unzipSync, strFromU8 } from 'fflate'
+const custom = {
+  title: '分布',
+  scope: '示例公司',
+  date: '2026-01-01',
+  columns: ['期间', '在册', '派遣', '派遣占比', '增减'],
+  rows: [
+    ['一月', 20, 4, '20.00%', null],
+    ['二月', 10, 3, '30.00%', -10],
+  ],
+  kpis: [['日末在册', 10]],
+  highlights: [],
+  notes: ['示例范围'],
+  view: { kind: 'bar', dimensions: 1, focus: 4, caption: '增减' },
+}
+test('typed Excel rows, safe text and separate sheets', () => {
+  const data = unzipSync(
+    xlsx([
+      custom,
+      {
+        ...report,
+        rows: [
+          ['=1+2', 1, 0],
+          ['<test>', null, 0],
+        ],
+      },
+    ]),
+  )
+  const first = strFromU8(data['xl/worksheets/sheet1.xml'])
+  assert.match(first, /IFERROR\(D6\/C6,"—"\)/)
+  assert.match(first, /<v>0.2<\/v>/)
+  assert.match(first, /autoFilter ref="B5:F7"/)
+  assert.match(first, /state="frozen"/)
+  const second = strFromU8(data['xl/worksheets/sheet2.xml'])
+  assert.match(second, /=1\+2/)
+  assert.match(second, /&lt;test&gt;/)
+  assert.doesNotMatch(second, /<f>/)
+  assert.throws(() => xlsx([]))
+})
+test('multi-sheet sends are confined to one delivery; consume a result once', () => {
+  const second = structuredClone(call),
+    reply = structuredClone(result)
+  second.data.callId = reply.data.message.toolCallId = 'second'
+  reply.data.message.content[0].text = JSON.stringify({
+    report: custom,
+    tool: 'summary',
+  })
+  assert.deepEqual(
+    latestReport([call, result, second, reply], 12, 2).map((x) => x.report),
+    [report, custom],
+  )
+  assert.equal(latestReport([call, result, result], 12, 2), undefined)
+  assert.equal(
+    latestReport(
+      [call, result, { type: 'user/message', time: 13 }, second, reply],
+      12,
+      2,
+    ),
+    undefined,
+  )
+  assert.equal(latestReport([call, result, second, reply], 12, 7), undefined)
+})
+test('source-derived views, including negative changes and missing values', async () => {
+  for (const kind of ['line', 'table', 'bar', 'composition']) {
+    const r = {
+      ...custom,
+      view: { ...custom.view, kind, focus: kind === 'composition' ? 1 : 4 },
+    }
+    assert.ok(validReport(r))
+    assert.ok((await png(r)).length > 500)
+  }
+  assert.equal(
+    validReport({ ...custom, view: { ...custom.view, focus: 50 } }),
+    false,
+  )
+  assert.equal(
+    validReport({ ...custom, view: { ...custom.view, kind: 'composition' } }),
+    false,
+  )
+  assert.equal(validReport({ ...custom, rows: [['A', 'bad', 2, 3, 4]] }), false)
+})

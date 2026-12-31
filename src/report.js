@@ -1,3 +1,4 @@
+import { validView, drawView } from './report-view.js'
 import { memberAllows } from './member-access.js'
 import { managedTool } from './mcp.js'
 
@@ -21,33 +22,38 @@ export function validReport(r) {
     r.rows.every((row) => tuple(row, r.columns.length)) &&
     list(r.kpis, 1, 4) &&
     r.kpis.every((x) => tuple(x, 2)) &&
-    list(r.notes, 0, 6) &&
+    list(r.notes, 0, 10) &&
     r.notes.every((x) => typeof x === 'string' && scalar(x)) &&
     list(r.highlights, 0, r.rows.length) &&
     r.highlights.every(
       (x) => Number.isInteger(x) && x >= 0 && x < r.rows.length,
     ) &&
-    (!r.series || tuple(r.series, 2)) &&
-    list(r.chart, 1, 12) &&
-    r.chart.every(
-      (x) =>
-        tuple(x, r.series ? 3 : 2) &&
-        x.slice(1).every((v) => Number.isSafeInteger(v) && v >= 0),
-    )
+    (r.view !== undefined
+      ? validView(r)
+      : (!r.series || tuple(r.series, 2)) &&
+        list(r.chart, 1, 12) &&
+        r.chart.every(
+          (x) =>
+            tuple(x, r.series ? 3 : 2) &&
+            x.slice(1).every((v) => Number.isSafeInteger(v) && v >= 0),
+        ))
   )
 }
 
 // Use only a successful tool result following this delivery. Never read an
 // assistant message, a pasted payload, a file path or a different session.
-export function latestReport(events, since) {
+export function latestReport(events, since, count = 1) {
   if (!Number.isSafeInteger(since)) return
   const calls = new Map()
   let recent
+  const batch = []
+  if (!Number.isInteger(count) || count < 1 || count > 6) return
   for (const e of events) {
     if (!(e.time >= since)) continue
     if (e.type === 'user/message') {
       recent = undefined
       calls.clear()
+      batch.length = 0
     }
     if (
       e.type === 'tool/call' &&
@@ -67,22 +73,26 @@ export function latestReport(events, since) {
       m.content[0].type !== 'text'
     )
       continue
+    calls.delete(m.toolCallId)
     try {
       const result = JSON.parse(m.content[0].text)
       if (
         result.tool &&
         tool.endsWith('__' + result.tool) &&
         validReport(result.report)
-      )
+      ) {
         recent = { tool, report: result.report }
+        batch.push(recent)
+      }
     } catch {
       /* Other MCP tools and truncated outputs carry no report. */
     }
   }
-  return recent
+  if (!recent || batch.length < count) return
+  return count === 1 ? recent : batch.slice(-count)
 }
 
-export async function currentReport(ctx, chat, check) {
+export async function currentReport(ctx, chat, check, count = 1) {
   const logs = ctx.sessionPersistence
   const task = chat.task
   const id = chat.active.id
@@ -90,24 +100,32 @@ export async function currentReport(ctx, chat, check) {
   const handle = await logs.open(id, 'read')
   let data
   try {
-    data = latestReport((await handle.read(0)).events, task.reportStart)
+    data = latestReport((await handle.read(0)).events, task.reportStart, count)
   } finally {
     await handle.close()
   }
   if (!data)
     throw Error('请先在本次请求中单独调用提供报表的 MCP 工具，再发送报表')
+  const entries = count === 1 ? [data] : data
   const verify = () => {
     check()
     if (
       chat.task !== task ||
       !memberAllows(ctx.im, chat, 'exim_send_report') ||
-      !memberAllows(ctx.im, chat, data.tool) ||
-      !managedTool(ctx, data.tool, ctx.tools.get(data.tool))
+      entries.some(
+        (data) =>
+          !memberAllows(ctx.im, chat, data.tool) ||
+          !managedTool(ctx, data.tool, ctx.tools.get(data.tool)),
+      )
     )
       throw Error('Report access unavailable')
   }
   verify()
-  return { report: data.report, verify }
+  return {
+    report: entries.at(-1).report,
+    reports: entries.map((e) => e.report),
+    verify,
+  }
 }
 
 const cell = (value) => String(value ?? '—')
@@ -152,9 +170,10 @@ export function svg(r, font) {
     ),
   )
   const w = Math.max(1370, widths.reduce((a, b) => a + b) + left * 2)
-  const h = 524 + 38 * r.rows.length + 34 * r.notes.length
+  const offset = r.view?.kind === 'table' ? 200 : 0
+  const h = 524 - offset + 38 * r.rows.length + 34 * r.notes.length
   if (w > 3800 || h > 7500 || w * h > 14000000)
-    throw Error('报表过大，请缩小范围或使用 CSV')
+    throw Error('报表过大，请缩小范围或使用 Excel')
   const extra = (w - left * 2 - widths.reduce((a, b) => a + b)) / n
   const width = w - 2 * left
   const out = [
@@ -191,7 +210,7 @@ export function svg(r, font) {
     max = w,
   ) => {
     const f = Math.min(size, max / Math.max(em(v), 1))
-    if (f < 12) throw Error('内容太长，请缩小范围或使用 CSV')
+    if (f < 12) throw Error('内容太长，请缩小范围或使用 Excel')
     out.push(
       '<text font-family="' +
         font +
@@ -247,8 +266,9 @@ export function svg(r, font) {
       block - 46,
     )
   })
-  const peak = Math.max(1, ...r.chart.flatMap((a) => a.slice(1)))
-  if (r.series) {
+  const peak = r.view ? 0 : Math.max(1, ...r.chart.flatMap((a) => a.slice(1)))
+  if (r.view) drawView(r, { left, width, rect, text, out, colors })
+  else if (r.series) {
     const step = width / r.chart.length
     const bw = Math.min(step * 0.37, 54)
     r.series.forEach((s, i) => {
@@ -291,7 +311,7 @@ export function svg(r, font) {
     })
   }
   ;[r.columns, ...r.rows].forEach((row, i) => {
-    const y = 442 + i * 38
+    const y = 442 - offset + i * 38
     const total = r.highlights.includes(i - 1)
     rect(
       left,
@@ -319,7 +339,7 @@ export function svg(r, font) {
   r.notes.forEach((s, i) =>
     text(
       left,
-      518 + r.rows.length * 38 + i * 34,
+      518 - offset + r.rows.length * 38 + i * 34,
       s,
       18,
       '#455F6A',

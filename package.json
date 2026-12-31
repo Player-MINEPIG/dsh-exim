@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
+    "fflate": "0.8.2",
     "parse5": "^8.0.1"
   }
 }
