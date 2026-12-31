@@ -216,10 +216,11 @@ export async function apply(ctx) {
       }
     })(),
   )
+  const bound = (r) => r.bindings?.length ?? r.chat !== undefined
   async function permissions(video) {
     const records = ctx.im.sessions.list({ owner: 'dsh-exim' })
-    const current = records.find((x) => x.bindings.length)
-    const previous = records.find((x) => !x.bindings.length)
+    const current = records.find(bound)
+    const previous = records.find((x) => !bound(x))
     const agent = ctx.agents.get(current.sessionId)
     if (!agent) return null
     const names = ctx.tools.getAll(agent).map((x) => x.name)
@@ -337,7 +338,7 @@ export async function apply(ctx) {
         if (url.pathname === '/grants') {
           const current = ctx.im.sessions
             .list({ owner: 'dsh-exim' })
-            .find((r) => r.bindings.length)
+            .find(bound)
           const agent = ctx.agents.get(current.sessionId)
           return res.end(
             JSON.stringify({

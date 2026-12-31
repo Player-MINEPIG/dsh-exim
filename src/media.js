@@ -1,3 +1,4 @@
+import { readMediaFile } from './im-compat.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { attachments, restrictedDownloads } from './attachments.js'
 import { magpieImage } from './magpie-image.js'
@@ -109,8 +110,12 @@ export function registerMedia(
       if (match) {
         let owner
         const index = Number(match[2] ?? 1)
-        const item = await im.media
-          .readFile(chat.key, id, signal, (message) => {
+        const item = await readMediaFile(
+          im,
+          chat.key,
+          id,
+          signal,
+          (message) => {
             if (
               message.chat.key !== chat.key ||
               message.seq !== Number(match[1]) ||
@@ -123,11 +128,11 @@ export function registerMedia(
             owners.push(owner)
             verify()
             return true
-          })
-          .catch(() => {
-            signal?.throwIfAborted()
-            throw Error('Chat image unavailable. Ask for the image again.')
-          })
+          },
+        ).catch(() => {
+          signal?.throwIfAborted()
+          throw Error('Chat image unavailable. Ask for the image again.')
+        })
         verify()
         if (
           !owner ||

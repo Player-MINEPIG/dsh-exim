@@ -2,6 +2,12 @@
 
 [中文](guide.zh.md)
 
+## Trying DSH 0.4.0-rc.1
+
+Enable the matching official IM bundle in the target profile before installing the ExIM development package. Desktop uses the Web client entry. Use only one receiver per Feishu bot. The patch disables official session commands across the profile, so prefer an isolated profile. Bots outside ExIM management retain official message routing.
+
+Check admission, workspace and tool grants in 群聊机器人 before opting in. New sessions use the main directory of the workspace’s default environment. Verify the individual group and direct chat sessions and send boundaries after rebinding. To roll back, opt out and verify official routing before removing the package.
+
 ## Group member preset
 
 In mobile QQ allow the bot to receive all group messages and speak proactively. Select 全部消息 in the group rule. Ordinary messages become background on the next turn. The chat card shows the latest receipt time and pending count. Batch and timer decisions may stay silent. If a mention becomes background in full mode, set the bot's at element ID from the official message under 任务与成员 for this chat. Only structured mentions match.

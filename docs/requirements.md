@@ -2,6 +2,10 @@
 
 [中文](requirements.zh.md)
 
+## DSH 0.4 compatibility
+
+Keep support for numeric 0.3.0 RCs and add DSH and official IM 0.4.0-rc.1. Bind one chat per session and recheck authorization at publication. Drop publications on denial or a policy error. Check the original message in the same chat before downloading media. Do not fall back from a thread to its parent chat.
+
 ## Scope
 
 Before public release, breaking changes are allowed. Verify the current format without maintaining compatibility with earlier formats.
@@ -180,7 +184,7 @@ Expose the official IM retention period (`retentionMs`) and per-chat message lim
 
 ## Development decisions and open questions
 
-The development build targets DSH and official IM `0.3.0-rc.N`. Remove static adapters and import local rules in order from `im.config.sources` on first load. Keep credentials with the official service and require explicit opt-in per official record ID, including after recreation. Bound owner chats go to the central steward first. Other sources and unmanaged bots follow official routing. A managed bot consumes unmatched messages without forwarding them to the official Agent. Opting out preserves bindings and rules.
+The development build targets DSH and official IM `0.3.0-rc.N` and `0.4.0-rc.1`. Remove static adapters and import local rules in order from `im.config.sources` on first load. Keep credentials with the official service and require explicit opt-in per official record ID, including after recreation. Bound owner chats go to the central steward first. Other sources and unmanaged bots follow official routing. A managed bot consumes unmatched messages without forwarding them to the official Agent. Opting out preserves bindings and rules.
 
 The shared AWS Web instance on port 3080 hosts development trials. Initial setup reuses the two bots' credentials and designated group scopes with fresh subject settings. Test sessions, history, queues and member grants stay in the isolated instance. Stop the previous receiver before switching.
 
