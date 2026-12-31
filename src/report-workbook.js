@@ -171,7 +171,7 @@ function worksheet(r, name) {
         .map((v, j) => {
           const ref = col(j) + n
           if (j < labels) return text(ref, v, marked ? 6 : alt ? 10 : 0)
-          const value = numeric(v)
+          let value = numeric(v)
           if (!Number.isFinite(value)) return text(ref, v, alt ? 13 : 9)
           const percent = typeof v === 'string'
           let formula = ''
@@ -184,9 +184,11 @@ function worksheet(r, name) {
               Number.isFinite(row[a]) &&
               row[b] > 0 &&
               Math.abs(value - row[a] / row[b]) < 0.000050001
-            )
+            ) {
+              value = row[a] / row[b]
               formula =
-                '<f>IFERROR(' + col(a) + n + '/' + col(b) + n + ',"—")</f>'
+                '<f>IFERROR(' + col(a) + n + '/' + col(b) + n + ',"n.a.")</f>'
+            }
           }
           const style = (marked ? 7 : alt ? 11 : 4) + Number(percent)
           return (

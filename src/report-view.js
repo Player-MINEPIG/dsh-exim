@@ -35,7 +35,10 @@ export function drawView(r, { left, width, rect, text, out, colors }) {
   if (kind === 'table') return
   const data = r.rows
   const label = (row) => row.slice(0, dimensions).join(' / ')
-  const percent = data.some((row) => pct(row[focus]))
+  const percent =
+    data.some((row) => pct(row[focus])) ||
+    (caption !== r.columns[focus] &&
+      data.some((row) => row.slice(dimensions).some(pct)))
   const value = (row) => numeric(row[focus])
   const values = data.map(value).filter((x) => x !== null)
   const low = Math.min(0, ...values),
@@ -43,7 +46,104 @@ export function drawView(r, { left, width, rect, text, out, colors }) {
   const range = high - low || 1
   const right = left + width
   const ink = '#17475D'
-  if (!values.length) {
+  // A pivot uses the measure as its caption and category names as headers.
+  const pivot =
+    caption !== r.columns[focus] && r.columns.length > dimensions + 1
+  if (pivot && (kind === 'bar' || kind === 'line')) {
+    const count = r.columns.length - dimensions
+    if (count > (kind === 'bar' ? colors.length : 3))
+      throw Error('对比系列过多，请分图或使用 Excel')
+    if (kind === 'bar') {
+      const rows = data.slice(0, 6)
+      const points = rows
+        .flatMap((row) => row.slice(dimensions).map(numeric))
+        .filter(Number.isFinite)
+      const min = Math.min(0, ...points),
+        max = Math.max(0, ...points)
+      const scale = 118 / (max - min || 1)
+      const baseline = 383 + min * scale
+      const span = (width - 145) / rows.length
+      const step = (span * 0.8) / count
+      const slot = (width - 310) / count
+      text(
+        left,
+        245,
+        caption + (data.length > 6 ? '（前6组）' : ''),
+        19,
+        ink,
+        'start',
+        true,
+        295,
+      )
+      for (const tick of new Set([min, 0, max])) {
+        const y = baseline - tick * scale
+        rect(left + 132, y, width - 132, 1, '#CDDADE')
+        if (!tick || Math.abs(tick * scale) > 17)
+          text(
+            left + 122,
+            y + 6,
+            rows.some((row) => row.slice(dimensions).some(pct))
+              ? (tick * 100).toFixed(2) + '%'
+              : tick,
+            16,
+            ink,
+            'end',
+            false,
+            120,
+          )
+      }
+      rows.forEach((row, i) => {
+        const center = left + 145 + (i + 0.5) * span
+        text(center, 419, label(row), 16, ink, 'middle', false, span - 8)
+        row.slice(dimensions).forEach((cell, j) => {
+          const v = numeric(cell)
+          if (!i) {
+            const x = left + 310 + slot * j
+            rect(x, 229, 16, 16, colors[j], 2)
+            text(
+              x + 23,
+              245,
+              r.columns[dimensions + j],
+              18,
+              colors[j],
+              'start',
+              true,
+              slot - 30,
+            )
+          }
+          const x = center + (j - count / 2 + 0.5) * step
+          const bar = Math.min(step * 0.84, 58)
+          if (v)
+            rect(
+              x - bar / 2,
+              baseline - Math.max(v, 0) * scale,
+              bar,
+              Math.abs(v) * scale,
+              colors[j],
+              2,
+            )
+          else
+            text(
+              x,
+              baseline - 4,
+              v === null ? '—' : '0',
+              14,
+              colors[j],
+              'middle',
+            )
+        })
+      })
+      return
+    }
+  }
+  if (
+    !values.length &&
+    !(
+      pivot &&
+      kind === 'line' &&
+      data.some((row) => row.slice(dimensions).some((v) => v !== null))
+    )
+  ) {
     text(left, 312, caption + '缺少有效数据', 22)
     return
   }

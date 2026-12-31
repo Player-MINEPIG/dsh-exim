@@ -223,3 +223,5 @@ Save grants by full tool ID. Verify live registrations during discovery, binding
 ## Verified reports
 
 Grant exim_send_report and its source MCP tool separately per chat. Assign individual senders or use @lark-group-members for a specific Feishu group. Read only a matching successful tool result from the current addressed delivery in this session. Recheck both grants before sending. Prefer XLSX for tables, PNG for charts and CSV on explicit request. Combine the last one to six verified reports of this turn as sheets, rechecking every grant. Support line, bar, composition and table views from validated columns. The model cannot supply figures, file paths, URLs or recipients. Render structured data locally and protect CSV cells against formula injection. Never retry uncertain deliveries automatically.
+
+Pivot comparisons label the category series. Grouped columns support up to four series and lines up to three. Split larger comparisons or use Excel to avoid silently dropping categories.
