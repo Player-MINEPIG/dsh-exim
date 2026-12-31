@@ -18,6 +18,7 @@ export const safeTools = [
   'exim_file_write',
   'exim_generate_image',
   'exim_send_file',
+  'exim_send_report',
   'exim_history',
   'session_event_read',
   'session_event_search',

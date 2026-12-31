@@ -219,3 +219,7 @@ While Loader is reloading, inactive declarations only refuse ordinary routing. T
 List individual tools registered by connected servers in the DSH MCP manager. Keep the dedicated Bilibili tools and Magpie image integration. New tools start unchecked. A chat may receive only explicitly selected tools, and callers also need a member grant. Wildcards and on-demand loaders cannot grant a whole server.
 
 Save grants by full tool ID. Verify live registrations during discovery, binding, restoration and execution. Reject unverified, shadowed, disconnected and revoked calls. The management page receives only tool IDs. Keep credentials, environment variables and launch commands on the host. Business services remain responsible for data and operation limits.
+
+## Verified reports
+
+Grant exim_send_report and its source MCP tool separately per chat. Assign individual senders or use @lark-group-members for a specific Feishu group. Read only a matching successful tool result from the current addressed delivery in this session. Recheck both grants before sending. The model selects PNG or CSV and cannot supply figures, file paths, URLs or recipients. Render structured data locally and protect CSV cells against formula injection. Never retry uncertain deliveries automatically.

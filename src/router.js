@@ -349,6 +349,8 @@ export class Router {
   async startTurn(s, task, delivery) {
     // Recovery must distinguish this batch from messages arriving during the turn.
     if (s.receiving?.length) task.receivingThrough = s.receiving.at(-1)
+    if (task.memberTrigger && s.active?.tools?.includes('exim_send_report'))
+      task.reportStart = this.now()
     s.task = task
     this.save()
     try {
