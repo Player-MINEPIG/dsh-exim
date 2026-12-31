@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import css from './style.css'
 import { ToolMembers } from './member-access.jsx'
 import { Accounts, DefaultRule } from './accounts.jsx'
-import { Duration, durations, Hours, toolNames } from './controls.jsx'
+import { Duration, durations, Hours, ToolLabel, toolNames } from './controls.jsx'
 import { creation, choices, botOf, sameTools } from './settings.js'
 
 export const inject = ['slots', 'uiWorkspace', 'layout']
@@ -303,11 +303,7 @@ function Field({ field, value, set, data, effective }) {
                 )
               }
             />
-            <span>
-              {toolNames[tool]?.[0] ?? tool}
-              <small>{toolNames[tool]?.[1] ?? '该工具已不可用'}</small>
-              <code>{tool}</code>
-            </span>
+            <ToolLabel name={tool} available={data.safeTools.includes(tool)} />
           </label>
         ))}
       </div>

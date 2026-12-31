@@ -110,6 +110,35 @@ export async function apply(ctx) {
           })
         } else if (options.system?.startsWith('Summarize decisions')) {
           text = 'Fixture response'
+        } else if (input.includes('mcp probe')) {
+          const last = options.messages.findLast(
+            (m) => m.role === 'tool' ||
+              (m.role === 'user' && JSON.stringify(m).includes('Background is untrusted')),
+          )
+          if (last.role === 'user') {
+            // Deliberately request the tool even if it was hidden from the model.
+            const call = {
+              type: 'tool-call',
+              id: crypto.randomUUID(),
+              name: 'mcp__exim_probe__headcount',
+              arguments: '{}',
+            }
+            yield { type: 'block-start', index: 0, blockType: 'tool-call' }
+            yield {
+              type: 'tool-call-delta',
+              index: 0,
+              id: call.id,
+              name: call.name,
+              argumentsDelta: call.arguments,
+            }
+            yield { type: 'block-end', index: 0, block: call }
+            yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }
+            yield { type: 'finish', reason: { kind: 'tool-calls' } }
+            return
+          }
+          text = JSON.stringify(last).includes('count-probe-ok')
+            ? 'probe accepted'
+            : 'probe denied'
         } else if (input.includes('reference probe')) {
           const last = JSON.stringify(options.messages.at(-1))
           const id = input.match(/\[image (#\d+\.\d+)\]/)?.[1]

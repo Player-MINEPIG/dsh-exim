@@ -6,6 +6,7 @@ import { groupStyle } from './conversation.js'
 import { availableTools, safeTools } from './catalog.js'
 import { checkImages, grants } from './grants.js'
 import { biliTools } from './bili.js'
+import { managedTool, observeMcp } from './mcp.js'
 import { admission } from './accounts.js'
 import { memberAllows } from './member-access.js'
 import { isBlocked, routes, sameTools } from './settings.js'
@@ -13,6 +14,7 @@ export function host(ctx, state) {
   const { im, workspaceRegistry: spaces, sessionPersistence: logs } = ctx
   const sessions = im.sessions
   const access = grants(ctx)
+  observeMcp(ctx)
   const subject = (id) =>
     id && Object.values(state.subjects).find((s) => s.active?.id === id)
   // Drop host UI instructions before Tavern assembles the selected character.
@@ -51,22 +53,21 @@ export function host(ctx, state) {
   const canBind = (key) => !!admission(ctx, state, im.chat(key))?.canBind
   // The stdio client discovers tools asynchronously on a cold start. RC1
   // rejects an unknown grant, so wait without weakening the saved allowlist.
-  function waitForBili(names) {
-    const pending = names.filter((name) => biliTools.includes(name))
-    const ready = () => pending.every((name) => ctx.tools.get(name))
-    if (ready()) return
-    return new Promise((resolve, reject) => {
-      const off = ctx.on('tools/change', () => {
-        if (!ready()) return
-        clearTimeout(timer)
-        off()
-        resolve()
+  async function waitForMcp(names) {
+    const pending = names.filter((name) => name.startsWith('mcp__'))
+    if (!pending.length) return
+    // tools/change can precede the status handle's registration. Check both
+    // after the change, including the case of a late manager activation.
+    const deadline = Date.now() + 30000
+    while (
+      !pending.every((name) => {
+        const tool = ctx.tools.get(name)
+        return biliTools.includes(name) ? !!tool : managedTool(ctx, name, tool)
       })
-      const timer = setTimeout(() => {
-        off()
-        reject(Error('请检查 B 站 MCP 是否启动'))
-      }, 15000)
-    })
+    ) {
+      if (Date.now() >= deadline) throw Error('请检查已授权的 MCP 服务是否启动')
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
   }
   // Web can resume the session before the IM host gets a chance to run its setup.
   async function restrictRestored(agent) {
@@ -83,7 +84,7 @@ export function host(ctx, state) {
     // Web can claim a blank session with the default preset. RC1 validates
     // every allowed name against the mounted preset, including history tools.
     const { agentPreset, restrict } = composition
-    await waitForBili(restrict.allow)
+    await waitForMcp(restrict.allow)
     if (ctx.agentPresets.composedPreset(agent.ctx) !== agentPreset)
       await ctx.agentPresets.select(agent, agentPreset)
     await access.apply(agent, composition)
@@ -144,7 +145,8 @@ export function host(ctx, state) {
       s.task?.denied ||
       !writable(s.key, s.task?.sender) ||
       isBlocked(state, s, s.task?.sender) ||
-      !safeTools.includes(exec.name) ||
+      (!safeTools.includes(exec.name) &&
+        !managedTool(ctx, exec.name, exec.definition)) ||
       !s.active.tools.includes(exec.name)
     )
       return 'Outside chat tool permissions'
@@ -230,7 +232,7 @@ export function host(ctx, state) {
       const chat = boundChat(record)
       if (chat !== undefined && chat !== s.key) throw Error('绑定冲突')
       if (chat === undefined) await this.attach(s, row)
-      await waitForBili(row.tools)
+      await waitForMcp(row.tools)
       if (!sameTools(record.composition.restrict.allow, row.tools)) {
         // The local snapshot commits last. Recover interrupted batch saves.
         const latest = sessions.get(row.id)
@@ -272,6 +274,7 @@ export function host(ctx, state) {
           !(await ctx.llm.isModelInCatalog(provider, model))
         )
           throw Error('请检查预设、提供商和模型')
+        await waitForMcp(c.tools)
         const available = availableTools(ctx)
         if (c.tools.some((t) => !available.includes(t)))
           throw Error('当前可用群聊工具为 ' + available.join(', '))
@@ -295,6 +298,7 @@ export function host(ctx, state) {
           },
         })
       }
+      if (id) await waitForMcp(record.composition.restrict.allow)
       const agent = await sessions.agent(record.sessionId)
       if (id) {
         // Restoring history must not restore revoked grants or silently add

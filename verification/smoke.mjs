@@ -58,7 +58,19 @@ if (bili) {
   fs.mkdirSync(join(home, 'dsh-exim'))
   fs.symlinkSync(resolve(bili), join(home, 'dsh-exim/bili'))
 }
+const probeTool = 'mcp__exim_probe__headcount'
+const counter = join(home, 'probe-calls')
+fs.writeFileSync(counter, '')
 const fixturePatch = `
+- insert:
+    - id: exim-mcp-fixture
+      name: '@deepseek-ai/dsh-mcp-manager/server'
+      config:
+        serverName: exim_probe
+        transport: stdio
+        command: ${JSON.stringify(process.execPath)}
+        args: ${JSON.stringify([join(import.meta.dirname, 'mcp-fixture.mjs'), counter])}
+        toolLoading: eager
 - id: dsh-exim
   config:
     storageDir: !!js dshHomePath('dsh-exim')
@@ -254,12 +266,15 @@ try {
   await until(async () =>
     (await fixture('sent')).some((t) => t.includes('你的平台发送者 ID')),
   )
-  const form = await api()
+  const form = await until(async () => {
+    const data = await api()
+    return data.safeTools.includes(probeTool) && data
+  })
   assert.ok(form.options.providers.some((p) => p.id === 'fixture'))
   assert.ok(form.options.presets.some((p) => p.id === 'exim-chat'))
   assert.ok(form.safeTools.includes('im_history'))
   assert.deepEqual(
-    form.safeTools.filter((name) => name.startsWith('mcp__')),
+    form.safeTools.filter((name) => name.startsWith('mcp__') && name !== probeTool),
     bili
       ? [
           'mcp__exim_bili__frames',
@@ -376,7 +391,7 @@ try {
     sent.join('\n'),
     /群聊指令.*无此指令权限.*请求已入队.*撤回失败.*已撤回.*Fixture response/s,
   )
-  const tools = form.safeTools.filter((name) => name !== 'im_members')
+  const tools = form.safeTools.filter((name) => name !== 'im_members' && name !== probeTool)
   const original = (await subject()).active
   const checkGrants = async (id, expected) => {
     const live = await fixture('grants')
@@ -573,6 +588,39 @@ try {
   await until(async () =>
     (await fixture('sent')).some((x) => x.includes('机器人状态')),
   )
+  // A real DSH-managed server, two senders in the same bound chat.
+  const allowProbe = async (members) => {
+    const previousToolMembers = (await subject()).overrides.toolMembers ?? {}
+    await api({
+      action: 'settings', key, previousToolMembers,
+      values: {
+        tools: [probeTool],
+        toolMembers: { [probeTool]: members },
+        receiveEnabled: false,
+      },
+    })
+  }
+  const runProbe = async (sender, ok, total) => {
+    const before = (await fixture('sent')).length
+    await inject('mcp probe', sender)
+    await until(async () =>
+      (await fixture('sent')).length > before && !(await subject()).task,
+    )
+    assert.equal((await fixture('sent')).at(-1), ok ? 'probe accepted' : 'probe denied')
+    assert.equal(fs.readFileSync(counter, 'utf8'), 'called\n'.repeat(total))
+  }
+  await allowProbe(['admin'])
+  await runProbe('member', false, 0)
+  await runProbe('admin', true, 1)
+  await stop()
+  await start()
+  await runProbe('admin', true, 2)
+  await allowProbe(['member'])
+  await runProbe('admin', false, 2)
+  await runProbe('member', true, 3)
+  await api({ action: 'settings', key, values: { tools, toolMembers: {} },
+    previousToolMembers: (await subject()).overrides.toolMembers,
+  })
   const beforeRevocation = (await fixture('sent')).length
   await inject('slow request', 'admin')
   await until(async () => (await subject()).task)
